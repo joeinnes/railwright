@@ -1,0 +1,286 @@
+import type { JazzClient } from "jazz-tools/react";
+import { app } from "../railway.js";
+import type { LandscapeAssetKind, LandscapeAssetPlacement } from "./TrackCanvas.js";
+import { encodePieceOptions } from "./railway-jazz.js";
+import {
+  getLandscapeCellId,
+  getWorldPaths,
+  LANDSCAPE_GRID_SIZE,
+  trackOccupiesLandscapeCell,
+  type TrackPlacement,
+} from "./track-model.js";
+
+type RailwayDb = JazzClient["db"];
+
+export type RailwayMutation =
+  | { type: "addTrack"; placement: Omit<TrackPlacement, "id"> }
+  | { type: "updateTrack"; placement: TrackPlacement }
+  | { type: "removeTrack"; id: string }
+  | {
+      type: "upsertAsset";
+      gridX: number;
+      gridY: number;
+      kind: LandscapeAssetKind;
+      rotation: number;
+    }
+  | { type: "removeAsset"; id: string };
+
+type CellState = {
+  gridX: number;
+  gridY: number;
+  railCount: number;
+  asset?: LandscapeAssetPlacement;
+};
+
+function occupiedTrackCells(piece: TrackPlacement): Array<{ gridX: number; gridY: number }> {
+  const points = getWorldPaths(piece).flat();
+  const halfCell = LANDSCAPE_GRID_SIZE / 2;
+  const minGridX = Math.ceil(
+    (Math.min(...points.map(({ x }) => x)) - halfCell) / LANDSCAPE_GRID_SIZE,
+  );
+  const maxGridX = Math.floor(
+    (Math.max(...points.map(({ x }) => x)) + halfCell) / LANDSCAPE_GRID_SIZE,
+  );
+  const minGridY = Math.ceil(
+    (Math.min(...points.map(({ y }) => y)) - halfCell) / LANDSCAPE_GRID_SIZE,
+  );
+  const maxGridY = Math.floor(
+    (Math.max(...points.map(({ y }) => y)) + halfCell) / LANDSCAPE_GRID_SIZE,
+  );
+  const cells: Array<{ gridX: number; gridY: number }> = [];
+  for (let gridX = minGridX; gridX <= maxGridX; gridX += 1) {
+    for (let gridY = minGridY; gridY <= maxGridY; gridY += 1) {
+      if (trackOccupiesLandscapeCell(piece, gridX, gridY)) cells.push({ gridX, gridY });
+    }
+  }
+  return cells;
+}
+
+function sceneCells(
+  pieces: TrackPlacement[],
+  assets: LandscapeAssetPlacement[],
+): Map<string, CellState> {
+  const cells = new Map<string, CellState>();
+  const cell = (gridX: number, gridY: number): CellState => {
+    const key = `${gridX},${gridY}`;
+    const existing = cells.get(key);
+    if (existing) return existing;
+    const created = { gridX, gridY, railCount: 0 };
+    cells.set(key, created);
+    return created;
+  };
+  for (const piece of pieces) {
+    for (const { gridX, gridY } of occupiedTrackCells(piece)) cell(gridX, gridY).railCount += 1;
+  }
+  for (const asset of assets) {
+    cell(
+      Math.round(asset.x / LANDSCAPE_GRID_SIZE),
+      Math.round(asset.y / LANDSCAPE_GRID_SIZE),
+    ).asset = asset;
+  }
+  return cells;
+}
+
+export async function applyRailwayMutations({
+  db,
+  layoutId,
+  joinCode,
+  actorId,
+  pieces,
+  assets,
+  mutations,
+}: {
+  db: RailwayDb;
+  layoutId: string;
+  joinCode: string;
+  actorId: string;
+  pieces: TrackPlacement[];
+  assets: LandscapeAssetPlacement[];
+  mutations: RailwayMutation[];
+}) {
+  const tx = db.beginTransaction();
+  const nextPieces = [...pieces];
+  const nextAssets = [...assets];
+  const createdTrackIds: string[] = [];
+  try {
+    for (const mutation of mutations) {
+      if (mutation.type === "addTrack") {
+        const placement = mutation.placement;
+        const created = tx.insert(app.trackPieces, {
+          layoutId,
+          join_code: joinCode,
+          kind: placement.kind,
+          x: placement.x,
+          y: placement.y,
+          z: Math.max(0, Math.round(placement.z)),
+          rotation: Math.round(placement.rotation),
+          flipped: placement.flipped ?? false,
+          route: encodePieceOptions({ ...placement, id: "" }),
+          owner_id: actorId,
+        });
+        createdTrackIds.push(created.id);
+        nextPieces.push({ ...placement, id: created.id });
+      } else if (mutation.type === "updateTrack") {
+        const index = nextPieces.findIndex(({ id }) => id === mutation.placement.id);
+        if (index < 0) throw new Error("Track no longer exists");
+        const placement = mutation.placement;
+        nextPieces[index] = placement;
+        tx.update(app.trackPieces, placement.id, {
+          kind: placement.kind,
+          x: placement.x,
+          y: placement.y,
+          z: Math.max(0, Math.round(placement.z)),
+          rotation: Math.round(placement.rotation),
+          flipped: placement.flipped ?? false,
+          route: encodePieceOptions(placement),
+        });
+      } else if (mutation.type === "removeTrack") {
+        const index = nextPieces.findIndex(({ id }) => id === mutation.id);
+        if (index < 0) throw new Error("Track no longer exists");
+        nextPieces.splice(index, 1);
+        tx.delete(app.trackPieces, mutation.id);
+      } else if (mutation.type === "upsertAsset") {
+        const id = getLandscapeCellId(layoutId, mutation.gridX, mutation.gridY);
+        const placement = {
+          id,
+          kind: mutation.kind,
+          x: mutation.gridX * LANDSCAPE_GRID_SIZE,
+          y: mutation.gridY * LANDSCAPE_GRID_SIZE,
+          rotation: mutation.rotation,
+          ownerId: actorId,
+        };
+        const index = nextAssets.findIndex((asset) => asset.id === id);
+        if (index < 0) nextAssets.push(placement);
+        else nextAssets[index] = placement;
+        tx.upsert(app.landscapeAssets, id, {
+          layoutId,
+          join_code: joinCode,
+          kind: mutation.kind,
+          x: placement.x,
+          y: placement.y,
+          rotation: mutation.rotation,
+          owner_id: actorId,
+        });
+      } else {
+        const index = nextAssets.findIndex(({ id }) => id === mutation.id);
+        if (index < 0) throw new Error("Scenery no longer exists");
+        nextAssets.splice(index, 1);
+      }
+    }
+
+    if (
+      nextAssets.some((asset) => {
+        const gridX = Math.round(asset.x / LANDSCAPE_GRID_SIZE);
+        const gridY = Math.round(asset.y / LANDSCAPE_GRID_SIZE);
+        return nextPieces.some((piece) => trackOccupiesLandscapeCell(piece, gridX, gridY));
+      })
+    ) {
+      throw new Error("Scenery occupies a tile crossed by rail");
+    }
+
+    const previousCells = sceneCells(pieces, assets);
+    const nextCells = sceneCells(nextPieces, nextAssets);
+    for (const key of new Set([...previousCells.keys(), ...nextCells.keys()])) {
+      const previous = previousCells.get(key)!;
+      const next = nextCells.get(key) ?? {
+        gridX: previous.gridX,
+        gridY: previous.gridY,
+        railCount: 0,
+      };
+      const id = getLandscapeCellId(layoutId, next.gridX, next.gridY);
+      const asset = next.railCount === 0 ? next.asset : undefined;
+      tx.upsert(app.landscapeAssets, id, {
+        layoutId,
+        join_code: joinCode,
+        kind: asset?.kind ?? (next.railCount > 0 ? "rail-occupied" : "empty"),
+        x: next.gridX * LANDSCAPE_GRID_SIZE,
+        y: next.gridY * LANDSCAPE_GRID_SIZE,
+        rotation: asset?.rotation ?? 0,
+        owner_id: actorId,
+      });
+    }
+
+    const committed = await tx.commit();
+    return { committed, pieces: nextPieces, assets: nextAssets, createdTrackIds };
+  } catch (error) {
+    try {
+      await tx.rollback();
+    } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], "Railway mutation rollback failed");
+    }
+    throw error;
+  }
+}
+
+export function tidyRailwayLayout({
+  db,
+  layoutId,
+  joinCode,
+  actorId,
+  pieces,
+  assets,
+}: {
+  db: RailwayDb;
+  layoutId: string;
+  joinCode: string;
+  actorId: string;
+  pieces: TrackPlacement[];
+  assets: LandscapeAssetPlacement[];
+}) {
+  const mutations: RailwayMutation[] = [];
+  const seenPlacements = new Set<string>();
+  const uniquePieces = pieces.filter((piece) => {
+    const key = [
+      piece.kind,
+      piece.x,
+      piece.y,
+      piece.z,
+      piece.rotation,
+      piece.flipped ?? false,
+      piece.mirrored ?? false,
+      piece.polaritySwapped ?? false,
+      piece.route ?? 0,
+    ].join(":");
+    if (!seenPlacements.has(key)) {
+      seenPlacements.add(key);
+      return true;
+    }
+    mutations.push({ type: "removeTrack", id: piece.id });
+    return false;
+  });
+  const occupiedAssetCells = new Set(
+    assets.map(
+      (asset) =>
+        `${Math.round(asset.x / LANDSCAPE_GRID_SIZE)},${Math.round(asset.y / LANDSCAPE_GRID_SIZE)}`,
+    ),
+  );
+
+  for (const asset of assets) {
+    const gridY = Math.round(asset.y / LANDSCAPE_GRID_SIZE);
+    let gridX = Math.round(asset.x / LANDSCAPE_GRID_SIZE);
+    const originalCell = `${gridX},${gridY}`;
+    if (!uniquePieces.some((piece) => trackOccupiesLandscapeCell(piece, gridX, gridY))) continue;
+    occupiedAssetCells.delete(originalCell);
+    do {
+      gridX += 1;
+    } while (
+      occupiedAssetCells.has(`${gridX},${gridY}`) ||
+      uniquePieces.some((piece) => trackOccupiesLandscapeCell(piece, gridX, gridY))
+    );
+    occupiedAssetCells.add(`${gridX},${gridY}`);
+    mutations.push(
+      { type: "removeAsset", id: asset.id },
+      { type: "upsertAsset", gridX, gridY, kind: asset.kind, rotation: asset.rotation },
+    );
+  }
+
+  return applyRailwayMutations({
+    db,
+    layoutId,
+    joinCode,
+    actorId,
+    pieces,
+    assets,
+    mutations,
+  });
+}

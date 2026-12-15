@@ -1,0 +1,17 @@
+{
+  "name": "railwright",
+  "main": "worker.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/jazz", "/jazz/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "JAZZ", "class_name": "JazzCore" },
+      { "name": "JAZZ_BACKEND", "class_name": "JazzBackend" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JazzCore", "JazzBackend"] }]
+}

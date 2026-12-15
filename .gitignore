@@ -1,0 +1,12 @@
+node_modules
+dist
+.env*
+.dev.vars*
+.wrangler
+.jazz
+jazz.generated.ts
+jazz.permissions.json
+jazz.app.json
+.DS_Store
+test-results
+__screenshots__

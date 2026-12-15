@@ -1,2 +1,55 @@
-# railwright
-Build and ride a shared miniature railway with React, Three.js and Jazz.
+# Railwright
+
+A local-first wooden railway planner built with Jazz and React.
+
+It supports shared layouts, snapping and reversible slopes, selectable switch routes, independent user-owned trains, a ride-along camera, an unbounded planning grid, painted terrain and placeable scenery.
+
+Use Node 24 and npm. The app uses the published Jazz SDK. No Jazz checkout is required.
+
+```sh
+npm install
+npm run dev
+```
+
+Choose **Build village loop** on an empty board or add individual pieces from the parts box. Place a train, choose its style and select **Ride along**. The set selector changes the local appearance of the same railway. The models and thumbnails are built in Three.js from the designs in [workshop.ts](src/workshop.ts).
+
+## Cloudflare
+
+`npm run build` generates Jazz bindings and permissions, checks TypeScript and builds the client. Run `npx wrangler dev` after building to exercise the Worker locally, or `npm run deploy` with Wrangler authenticated to publish it. The Worker serves the client and handles Jazz requests under `/jazz`. The two SQLite-backed Durable Objects keep the backend and core in the same deployment. Vite development uses local SQLite in `.jazz`, separate from Worker data.
+
+## Tests
+
+```sh
+npx playwright install chromium
+npm test
+```
+
+## Collaboration
+
+Every layout, track piece, train, terrain cell and scenery asset is stored in Jazz. Camera position, active tools and selection are intentionally local UI state. Layout invite links contain a random join code; the permission policy validates that code before creating membership. Members may edit shared track and scenery, while only a train's owner may move or remove it.
+
+Local development works without a server. Cross-browser collaboration requires `VITE_JAZZ_APP_ID` and `VITE_JAZZ_SERVER_URL` plus the deployed schema and permissions for that Jazz app.
+
+## Jazz architecture
+
+The Jazz example is split by responsibility:
+
+- [`schema.ts`](./schema.ts) defines the shared rows and relations.
+- The permissions in [`schema.ts`](./schema.ts) defines who may read and change them.
+- [`src/railway-jazz.ts`](./src/railway-jazz.ts) contains subscriptions, invite and presence workflows, and the small row codecs needed by the railway model.
+- [`src/Planner.tsx`](./src/Planner.tsx) issues domain-specific writes and owns only local interface state such as the camera, current tool and selection.
+
+The rendered railway comes directly from Jazz `useAll` subscriptions. Writes go directly to the Jazz database and wait only for local acknowledgement so errors can be shown. There is no separate optimistic copy to reconcile with Jazz.
+
+## Track catalogue
+
+The track parts box is limited to plain rail geometry currently listed by BRIO: mini, short, medium and long straights; short, large and ascending curves; straight and curved switches; railway crossing; and ascending track. The planner also includes a turntable, junctions and converters. The placeable train is a simulation control, not a catalogue part.
+
+Sources checked 14 August 2026:
+
+- [BRIO train tracks](https://www.brio.us/en-US/products/railway-toys/train-tracks)
+- [BRIO Special Track Pack 33772](https://www.brio.us/en-US/products/railway-toys/train-tracks/special-track-pack-63377200)
+- [BRIO Ascending Curves Track Pack 33995](https://www.brio.us/en-US/products/railway-toys/train-sets/ascending-curves-track-pack-63399500)
+- [IKEA LILLABO rail](https://www.ikea.com/gb/en/p/lillabo-rail-30363725/)
+
+BRIO does not publish a complete geometry specification on those catalogue pages. The planner therefore uses the common 54/108/144/216 mm straight progression, 108/216 mm curve radii, 45° curve increments and 48 mm level height as editable model constants — not manufacturing claims.
