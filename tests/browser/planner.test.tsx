@@ -470,8 +470,11 @@ describe("wooden track planner", () => {
         ?.click();
     });
     await waitFor(
-      () => container?.querySelector("canvas")?.dataset.pieceCount === "1",
-      "ascending track",
+      // The scene subscription can render before local acknowledgement selects the piece.
+      () =>
+        container?.querySelector("canvas")?.dataset.pieceCount === "1" &&
+        container.querySelector('[data-testid="selected-piece-label"]')?.textContent === "Ascending track",
+      "ascending track selected",
     );
 
     const flip = container.querySelector<HTMLButtonElement>('[aria-label="Flip slope"]')!;
