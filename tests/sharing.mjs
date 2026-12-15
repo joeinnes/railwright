@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { railwayServer } from "../jazz.server.ts";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
-const cacheDir = await mkdtemp(join(tmpdir(), "wooden-train-sharing-"));
+const cacheDir = await mkdtemp(join("node_modules", ".railwright-sharing-"));
 
 const vite = await createServer({
   cacheDir,

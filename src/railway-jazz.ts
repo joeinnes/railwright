@@ -136,7 +136,8 @@ export function useRailwayLayouts(
   const db = useDb();
   const session = useJazzSession().user;
   const ownerId = railwayUserId(session);
-  const displaySubject = typeof session?.claims?.sub === "string" ? session.claims.sub : undefined;
+  const displaySubject =
+    typeof session?.claims?.sub === "string" ? session.claims.sub : session?.identity.subject;
   const [activeLayoutId, setActiveLayoutId] = useState<string>();
   const [presenceNow, setPresenceNow] = useState(presenceTimestamp);
   const [invite, setInvite] = useState(readInvite);

@@ -584,14 +584,17 @@ export function TrackCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let previous: Size | undefined;
     const observer = new ResizeObserver(([entry]) => {
       const next = { width: entry.contentRect.width, height: entry.contentRect.height };
       setSize(next);
-      setView((current) =>
-        current.originX === 450 && current.originY === 330
-          ? { ...current, originX: next.width / 2, originY: next.height / 2 }
-          : current,
-      );
+      const before = previous;
+      previous = next;
+      setView((current) => ({
+        ...current,
+        originX: next.width / 2 + (before ? current.originX - before.width / 2 : 0),
+        originY: next.height / 2 + (before ? current.originY - before.height / 2 : 0),
+      }));
     });
     observer.observe(canvas);
     return () => observer.disconnect();

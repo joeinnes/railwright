@@ -7,6 +7,7 @@
     "directory": "./dist",
     "run_worker_first": ["/jazz", "/jazz/*"]
   },
+  "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }],
   "durable_objects": {
     "bindings": [
       { "name": "JAZZ", "class_name": "JazzCore" },

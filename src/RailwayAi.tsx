@@ -248,7 +248,7 @@ export function RailwayAiCollaborator({
     if (!open && !agentId) return undefined;
     return railwayDbConfig({
       ...config,
-      scope: authKey,
+      env: authKey,
       driver:
         config.driver?.type === "memory"
           ? config.driver
