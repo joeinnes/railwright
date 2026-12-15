@@ -2,6 +2,8 @@ import { createPolicyTestApp, type PolicyTestApp } from "jazz-tools/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import permissions from "../../jazz.permissions.json";
 import { app } from "../../railway.js";
+import { applyRailwayMutations } from "../../src/railway-mutations.js";
+
 const issuer = "https://wooden-train-track.test";
 const aliceUser = "00000000-0000-4000-8000-000000000001";
 const bobUser = "00000000-0000-4000-8000-000000000002";
@@ -39,6 +41,103 @@ afterEach(async () => {
 });
 
 describe("collaborative layout permissions", () => {
+  async function sharedScene() {
+    const alice = testApp.as(aliceSession);
+    const bob = testApp.as(bobSession);
+    const joinCode = "scenery-123";
+    const layout = await testApp.seed((db) =>
+      db.insert(app.layouts, {
+        name: "Shared village",
+        owner_id: aliceUser,
+        join_code: joinCode,
+        updated_at: 1,
+      }),
+    );
+    const layoutId = layout.id;
+    await bob.insert(app.layoutAccess, {
+      layoutId,
+      user_id: bobUser,
+      join_code: joinCode,
+    }).wait({ tier: "global" });
+
+    return { alice, bob, scene: { layoutId, joinCode, pieces: [], assets: [] } };
+  }
+
+  it("keeps a collaborator's switch route when a stale editor moves the switch", async () => {
+    const { alice, bob, scene } = await sharedScene();
+    const initial = await applyRailwayMutations({
+      ...scene,
+      db: alice,
+      actorId: aliceUser,
+      mutations: [{
+        type: "addTrack",
+        placement: { kind: "switch-straight", x: 0, y: 0, z: 0, rotation: 0, route: 0 },
+      }],
+    });
+    await initial.committed!.wait({ tier: "global" });
+    const [piece] = initial.pieces;
+    const shared = { ...scene, pieces: initial.pieces };
+    const switched = await applyRailwayMutations({
+      ...shared,
+      db: bob,
+      actorId: bobUser,
+      mutations: [{ type: "updateTrack", placement: { ...piece, route: 1 } }],
+    });
+    await switched.committed!.wait({ tier: "global" });
+    const moved = await applyRailwayMutations({
+      ...shared,
+      db: alice,
+      actorId: aliceUser,
+      mutations: [{ type: "updateTrack", placement: { ...piece, x: 108 } }],
+    });
+    await moved.committed!.wait({ tier: "global" });
+
+    const query = app.trackPieces.where({ id: piece.id });
+    expect(await bob.all(query, { tier: "remote" })).toMatchObject([{ route: 1, x: 108 }]);
+  });
+
+  it("preserves a collaborator's scenery when a stale editor adds distant track", async () => {
+    const { alice, bob, scene } = await sharedScene();
+    const tree = { type: "upsertAsset", gridX: 0, gridY: 0, kind: "tree", rotation: 0 } as const;
+    const initial = await applyRailwayMutations({
+      ...scene,
+      db: alice,
+      actorId: aliceUser,
+      mutations: [tree],
+    });
+    await initial.committed!.wait({ tier: "global" });
+
+    // Both editors start from the same snapshot. Bob's rotation reaches Jazz first.
+    const shared = { ...scene, assets: initial.assets };
+    const rotated = await applyRailwayMutations({
+      ...shared,
+      db: bob,
+      actorId: bobUser,
+      mutations: [{ ...tree, rotation: 90 }],
+    });
+    await rotated.committed!.wait({ tier: "global" });
+    const query = app.landscapeAssets.where({ id: initial.assets[0].id });
+    const before = await bob.all(query, { tier: "remote" });
+    expect(before).toMatchObject([{ kind: "tree", rotation: 90, owner_id: bobUser }]);
+
+    const added = await applyRailwayMutations({
+      ...shared,
+      db: alice,
+      actorId: aliceUser,
+      mutations: [{
+        type: "addTrack",
+        placement: { kind: "straight-long", x: 0, y: 1080, z: 0, rotation: 0 },
+      }],
+    });
+    await added.committed!.wait({ tier: "global" });
+
+    expect(await alice.all(query, { tier: "remote" })).toEqual(before);
+    const tracks = app.trackPieces.where({ layoutId: scene.layoutId });
+    expect(await bob.all(tracks, { tier: "remote" })).toMatchObject([
+      { id: added.createdTrackIds[0] },
+    ]);
+  });
+
   it("keeps a saved layout accessible to its account owner", async () => {
     const layout = await testApp.seed((db) =>
       db.insert(app.layouts, {

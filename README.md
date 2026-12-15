@@ -15,6 +15,20 @@ npm run dev
 
 Choose **Build village loop** on an empty board or add individual pieces from the parts box. Place a train, choose its style and select **Ride along**. The set selector changes the local appearance of the same railway. The models and thumbnails are built in Three.js from the designs in [workshop.ts](src/workshop.ts).
 
+## Playing and editing
+
+After placing a train, use **Start**, **Stop** and **Speed** in plan view. **Ride along** shares the same speed setting. On phones the parts drawer closes when you first ride. Use **Show parts** or **Hide parts** to change it independently in each view. Find the lighthouse under **Landscape → Other**.
+
+Throttle 3 keeps the original long-straight speed of 57.6 mm/s (8% of 216 mm in 0.3 seconds). Levels 1–5 travel at 14.4, 28.8, 57.6, 115.2 and 230.4 mm/s along the 3D track path in either direction. Remaining distance carries across joints. Saved progress stays a fraction of the current path, stored in thousandths.
+
+If a train’s track or selected path disappears, the train is hidden and the ride ends. Restore the track to see it again, or select a piece and choose **Re-place train** to move the same train there.
+
+Use **Undo** (Ctrl/⌘ Z) and **Redo** (Ctrl/⌘ Shift Z) for manual track, scenery and terrain edits. The village loop counts as one edit and each painted cell counts separately. The history holds up to 100 edits and resets when you switch layouts or reload. Train motion and AI edits are outside this history.
+
+Undo and redo require a connection. Railwright checks the affected records and asks the server to validate the transaction. A conflict leaves the history entry in place. If the server does not respond within eight seconds before submission, the request stops without writing.
+
+Ordinary manual edits work offline. While undo or redo is waiting for confirmation, manual edits are paused. Any new clicks during that wait are refused and won’t run later. If the connection drops after submission, reconnect and wait for the outcome before editing again.
+
 ## Cloudflare
 
 `npm run build` generates Jazz bindings and permissions, checks TypeScript and builds the client. Run `npx wrangler dev` after building to exercise the Worker locally, or `npm run deploy` with Wrangler authenticated to publish it. The Worker serves the client and handles Jazz requests under `/jazz`. The two SQLite-backed Durable Objects keep the backend and core in the same deployment. Vite development uses local SQLite in `.jazz`, separate from Worker data.

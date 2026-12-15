@@ -111,7 +111,7 @@ export async function applyRailwayEdit({
       pieces: current.pieces,
       assets: current.assets,
     });
-    await result.committed.wait({ tier: "global" });
+    await result.committed?.wait({ tier: "global" });
     return {
       message: "Tidied exact duplicate track placements and moved scenery clear of rail.",
       scene: (await inspectRailway(db, layoutId, sceneryKinds)).scene,
@@ -242,7 +242,7 @@ export async function applyRailwayEdit({
     assets: current.assets,
     mutations,
   });
-  await result.committed.wait({ tier: "global" });
+  await result.committed?.wait({ tier: "global" });
 
   return {
     message: plan.message,

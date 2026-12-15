@@ -314,6 +314,27 @@ function scenery(b: Bench, k: LandscapeAssetKind) {
         b.drum(birch, x, y, 0, 2.5, 15.2, 2.5, "z");
       }
       break;
+    case "lighthouse":
+      b.drum(birch, 0, 1, 0, 10, 2, 9.5);
+      b.drum(cream, 0, 14, 0, 8, 24, 5);
+      // Thin painted bands follow the taper of the turned tower.
+      for (const y of [10, 20])
+        b.paint(new CylinderGeometry(8.1 - y / 8, 8.6 - y / 8, 4, 16, 1, true), red, 0, y, 0);
+      b.block(green, 0, 5, 7.5, 4, 6, 1.2, 0.5);
+      b.bead(brass, 1, 4.7, 8.2, 0.4);
+      b.drum(ink, 0, 26.5, 0, 6.5, 1.5);
+      b.drum("#ffe392", 0, 30, 0, 4, 6);
+      for (const side of [-1, 1]) {
+        b.drum(ink, side * 4, 30, 0, 0.45, 6);
+        b.drum(ink, 0, 30, side * 4, 0.45, 6);
+        if (b.detail) {
+          b.drum(ink, 0, 15, side * 6.3, 1.7, 0.6, 1.7, "z");
+          b.drum(b.glass, 0, 15, side * 6.6, 1.2, 0.3, 1.2, "z");
+        }
+      }
+      b.drum(red, 0, 34.5, 0, 6, 4, 0.8);
+      b.bead(brass, 0, 36.8, 0, 1);
+      break;
     case "stump":
       b.drum(bark, 0, 3, 0, 6, 6, 5);
       b.drum(birch, 0, 6, 0, 4.5, 0.4);

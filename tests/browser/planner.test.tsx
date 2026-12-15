@@ -23,7 +23,8 @@ async function waitForImmediate(check: () => boolean, message: string): Promise<
     if (check()) return;
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
   }
-  throw new Error(`Immediate update missed: ${message}`);
+  // A final React flush may itself span the deadline on software WebGL.
+  if (!check()) throw new Error(`Immediate update missed: ${message}`);
 }
 
 function typeInto(input: HTMLInputElement, value: string): void {
@@ -41,6 +42,33 @@ describe("wooden track planner", () => {
     container?.remove();
     history.replaceState(null, "", location.pathname);
     vi.restoreAllMocks();
+  });
+
+  it("undoes and redoes the village loop as one manual edit", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <App config={{ driver: { type: "persistent", dbName: crypto.randomUUID() }, env: crypto.randomUUID() }} />,
+      );
+    });
+
+    const button = (selector: string) => container?.querySelector<HTMLButtonElement>(selector);
+    const click = async (selector: string) => {
+      await waitFor(() => button(selector)?.disabled === false, selector);
+      await act(async () => button(selector)!.click());
+    };
+    const scene = () => container?.querySelector("canvas")?.dataset;
+    await click(".empty-canvas button");
+    await waitFor(() => Number(scene()?.pieceCount) > 0 && scene()?.assetCount === "3", "village");
+    const pieces = scene()!.pieceCount;
+    await click('[aria-label="Undo"]');
+    await waitFor(() => scene()?.pieceCount === "0" && scene()?.assetCount === "0", "empty table");
+    await click('[aria-label="Redo"]');
+    await waitFor(() => scene()?.pieceCount === pieces && scene()?.assetCount === "3", "restored village");
+    await waitFor(() => button('[aria-label="Place train"]')?.disabled === false, "train placement");
+    await waitFor(() => button('[aria-label="Redo"]')?.disabled === true, "redo saved");
   });
 
   it("keeps an invite pending until the server accepts membership", async () => {
@@ -443,8 +471,11 @@ describe("wooden track planner", () => {
         ?.click();
     });
     await waitFor(
-      () => container?.querySelector("canvas")?.dataset.pieceCount === "1",
-      "ascending track",
+      // The scene subscription can render before local acknowledgement selects the piece.
+      () =>
+        container?.querySelector("canvas")?.dataset.pieceCount === "1" &&
+        container.querySelector('[data-testid="selected-piece-label"]')?.textContent === "Ascending track",
+      "ascending track selected",
     );
 
     const flip = container.querySelector<HTMLButtonElement>('[aria-label="Flip slope"]')!;
@@ -551,6 +582,7 @@ describe("wooden track planner", () => {
     const initialVisualProgress =
       container.querySelector("canvas")?.dataset.visualTrainProgress ?? initialProgress;
     expect(container.querySelector('[aria-label="Run train backwards"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Start train"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Stop train"]')).toBeNull();
     expect(container.querySelector('[aria-label="Run train forwards"]')).toBeNull();
     await act(async () => {
@@ -619,7 +651,8 @@ describe("wooden track planner", () => {
     await act(async () => {
       container?.querySelector<HTMLButtonElement>('[aria-label="Plan view"]')?.click();
     });
-    expect(container.querySelector('[aria-label="Train speed"]')).toBeNull();
+    const planSpeed = container.querySelector<HTMLInputElement>('[aria-label="Train speed"]')!;
+    expect(planSpeed.value).toBe("5");
     expect(container.querySelector('[aria-label="Train throttle"]')).toBeNull();
     await waitFor(
       () =>
@@ -628,8 +661,45 @@ describe("wooden track planner", () => {
       "train keeps moving in plan view",
     );
     await act(async () => {
+      trainType.value = "freight";
+      trainType.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitFor(
+      () => container?.querySelector("canvas")?.dataset.trainStyle === "freight",
+      "changed train type while running",
+    );
+    const planDirection = container.querySelector("canvas")?.dataset.runningDirection;
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Stop train"]')!.click();
+    });
+    expect(planSpeed.value).toBe("0");
+    await waitFor(
+      () => container?.querySelector("canvas")?.dataset.trainSpeed === "0",
+      "train stops in plan view",
+    );
+    await waitFor(
+      () => container?.querySelector("canvas")?.dataset.myTrainProgress !== initialProgress,
+      "plan stop checkpoint",
+    );
+    expect(trainType.value).toBe("freight");
+    const stopped = container.querySelector("canvas")?.dataset.visualTrainProgress;
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Start train"]')!.click();
+    });
+    expect(planSpeed.value).toBe("1");
+    await waitFor(
+      () => container?.querySelector("canvas")?.dataset.visualTrainProgress !== stopped,
+      "train restarts in plan view",
+    );
+    expect(container.querySelector("canvas")?.dataset.runningDirection).toBe(planDirection);
+    await act(async () => {
+      typeInto(planSpeed, "2");
+    });
+    expect(container.querySelector("canvas")?.dataset.trainSpeed).toBe("2");
+    await act(async () => {
       container?.querySelector<HTMLButtonElement>('[aria-label="Ride along"]')?.click();
     });
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Train throttle"]')?.value).toBe("2");
     await act(async () => {
       typeInto(container!.querySelector<HTMLInputElement>('[aria-label="Train throttle"]')!, "0");
     });
@@ -654,7 +724,8 @@ describe("wooden track planner", () => {
     await waitFor(
       () =>
         Number(container?.querySelector("canvas")?.dataset.pieceCount) ===
-        pieceCountBeforeCrash + 1,
+        pieceCountBeforeCrash + 1 &&
+        container?.querySelector('[data-testid="selected-piece-label"]')?.textContent === "Short curve",
       "short curve crash fixture",
     );
     await act(async () => {
@@ -911,7 +982,7 @@ describe("wooden track planner", () => {
         "Industrial tower",
         "Cooling tower",
       ],
-      Other: ["Planter", "Parasol", "Tent", "Sign", "Tree stump"],
+      Other: ["Planter", "Parasol", "Tent", "Sign", "Tree stump", "Lighthouse"],
     };
     expect(
       [...container.querySelectorAll('[data-testid="scenery-category"]')].map((button) =>
@@ -972,6 +1043,7 @@ describe("wooden track planner", () => {
       ["Commercial", "Skyscraper", "skyscraper"],
       ["Industrial", "Storage tank", "tank"],
       ["Other", "Planter", "planter"],
+      ["Other", "Lighthouse", "lighthouse"],
     ] as const;
     for (const [index, [category, label]] of placedScenery.entries()) {
       const categoryButton = [
@@ -1001,9 +1073,9 @@ describe("wooden track planner", () => {
     }
     await waitFor(
       () =>
-        container?.querySelector("canvas")?.dataset.assetCount === "5" &&
+        container?.querySelector("canvas")?.dataset.assetCount === "6" &&
         container?.querySelector("canvas")?.dataset.assetKinds ===
-          "cactus,cottage,planter,skyscraper,tank" &&
+          "cactus,cottage,lighthouse,planter,skyscraper,tank" &&
         container?.querySelector("canvas")?.dataset.modelsReady === "true",
       "scenery from every category in the 3D scene",
     );
@@ -1053,7 +1125,7 @@ describe("wooden track planner", () => {
     });
     await waitFor(
       () =>
-        container?.querySelector("canvas")?.dataset.assetCount === "5" &&
+        container?.querySelector("canvas")?.dataset.assetCount === "6" &&
         !(container?.querySelector("canvas")?.dataset.assetKinds ?? "").includes("planter"),
       "scenery replaces the occupied cell",
     );
@@ -1072,7 +1144,7 @@ describe("wooden track planner", () => {
       );
     });
     await waitFor(
-      () => container?.querySelector("canvas")?.dataset.assetCount === "4",
+      () => container?.querySelector("canvas")?.dataset.assetCount === "5",
       "erased scenery",
     );
     await act(async () => {
@@ -1338,6 +1410,105 @@ describe("wooden track planner", () => {
 
     expect(fastAdvance).toBeGreaterThan(slowAdvance * 8);
     expect(fastAdvance).toBeGreaterThan(0.25);
+  });
+
+  it("leaves ride view and lets the owner re-place a train after its track disappears", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root?.render(
+      <App config={{ driver: { type: "persistent", dbName: crypto.randomUUID() }, env: crypto.randomUUID() }} />,
+    ));
+    const button = (name: string) => container?.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
+    const click = async (name: string) => {
+      await waitFor(() => button(name)?.disabled === false, name);
+      await act(async () => button(name)!.click());
+    };
+    const scene = () => container?.querySelector("canvas")?.dataset;
+    await waitFor(
+      () => container?.querySelector<HTMLButtonElement>(".empty-canvas button")?.disabled === false,
+      "layout ready",
+    );
+    await click("Add Long straight track");
+    await click("Place train");
+    await click("Ride along");
+    await waitFor(() => scene()?.view === "ride", "ride camera");
+    const [track] = JSON.parse(scene()!.piecePlacements!);
+    const client = (window as typeof window & { jazzClient: JazzClient }).jazzClient;
+    await act(async () => { client.db.delete(app.trackPieces, track.id); });
+    await waitFor(() => scene()?.view === "plan" && scene()?.trainCount === "0" &&
+      button("Ride along")?.disabled === true, "train suspended");
+    expect(button("Place train")?.textContent).toBe("Re-place train");
+    expect(container.textContent).toContain("Train track missing");
+    await waitFor(
+      () => container?.querySelector<HTMLButtonElement>(".empty-canvas button")?.disabled === false,
+      "layout ready",
+    );
+    await click("Add Long straight track");
+    await click("Place train");
+    await waitFor(() => scene()?.trainCount === "1" && button("Ride along")?.disabled === false,
+      "train back on new track");
+    expect(container.textContent).not.toContain("Train track missing");
+  });
+
+  it("hides unresolved local and remote trains and recovers without saving a stop", async () => {
+    const piece: TrackPlacement = { id: "p", kind: "crossing", x: 432, y: 0, z: 0, rotation: 0 };
+    const train: TrainPlacement = { id: "t", pieceId: "p", pathIndex: 1, progress: 0.4, direction: 1 };
+    const stop = vi.fn();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const scene = () => container?.querySelector("canvas")?.dataset;
+    const render = async (pieces: TrackPlacement[]) => {
+      await act(async () => root?.render(
+        <RailwayScene3D
+          pieces={pieces} trains={[train, { ...train, id: "remote" }]} myTrain={train}
+          terrain={[]} assets={[]} mode="track" view={{ originX: 0, originY: 0, zoom: 1 }}
+          viewMode="ride" runningDirection={1} trainSpeed={1} onTrainMove={stop}
+        />,
+      ));
+    };
+    for (const pieces of [[], [{ ...piece, kind: "straight-long" as const }]]) {
+      await render([piece]);
+      await waitFor(() => scene()?.view === "ride" && scene()?.visualTrainProgress !== undefined &&
+        scene()?.remoteTrainProgress !== undefined, "both trains on crossing");
+      await render(pieces);
+      await waitFor(() => scene()?.view === "plan" && scene()?.trainCount === "0" &&
+        scene()?.visualTrainProgress === undefined && scene()?.remoteTrainProgress === undefined,
+        "unresolved trains hidden");
+    }
+    await render([piece]);
+    await waitFor(() => scene()?.trainCount === "2" && scene()?.remoteTrainProgress !== undefined &&
+      scene()?.visualTrainProgress !== undefined, "restored trains");
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("suspends a running train if its live track disappears beyond the checkpoint", async () => {
+    const first: TrackPlacement = { id: "a", kind: "straight-long", x: 0, y: 0, z: 0, rotation: 0 };
+    const next = { ...first, id: "b", x: 216 };
+    const train: TrainPlacement = { id: "t", pieceId: "a", pathIndex: 0, progress: 1, direction: 1 };
+    const stop = vi.fn();
+    const missing = vi.fn();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const progress = () => container?.querySelector("canvas")?.dataset.visualTrainProgress;
+    const render = async (pieces: TrackPlacement[]) => {
+      await act(async () => root?.render(
+        <RailwayScene3D
+          pieces={pieces} trains={[train]} myTrain={train} terrain={[]} assets={[]} mode="track"
+          view={{ originX: 0, originY: 0, zoom: 1 }} viewMode="plan" runningDirection={1}
+          trainSpeed={1} onTrainMove={stop} onPathMissing={missing}
+        />,
+      ));
+    };
+    await render([first, next]);
+    await waitFor(() => Number(progress()) < 0.5, "crossed joint");
+    await render([first]);
+    await waitFor(() => missing.mock.lastCall?.[0] === true && progress() === undefined, "suspended");
+    await render([first, next]);
+    await waitFor(() => missing.mock.lastCall?.[0] === false && Number(progress()) < 0.5, "resumed");
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it("derails a collaborator train from its displayed position", async () => {
