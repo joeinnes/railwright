@@ -124,16 +124,19 @@ export async function applyRailwayMutations({
         const index = nextPieces.findIndex(({ id }) => id === mutation.placement.id);
         if (index < 0) throw new Error("Track no longer exists");
         const placement = mutation.placement;
+        // Sending the whole stale placement can undo an independent edit to this piece.
+        const previous = nextPieces[index];
+        const changes: Partial<Omit<TrackPlacement, "id" | "mirrored" | "polaritySwapped">> = {};
+        if (previous.kind !== placement.kind) changes.kind = placement.kind;
+        if (previous.x !== placement.x) changes.x = placement.x;
+        if (previous.y !== placement.y) changes.y = placement.y;
+        if (previous.z !== placement.z) changes.z = Math.max(0, Math.round(placement.z));
+        if (previous.rotation !== placement.rotation) changes.rotation = Math.round(placement.rotation);
+        if (!!previous.flipped !== !!placement.flipped) changes.flipped = placement.flipped ?? false;
+        const route = encodePieceOptions(placement);
+        if (encodePieceOptions(previous) !== route) changes.route = route;
+        if (Object.keys(changes).length) tx.update(app.trackPieces, placement.id, changes);
         nextPieces[index] = placement;
-        tx.update(app.trackPieces, placement.id, {
-          kind: placement.kind,
-          x: placement.x,
-          y: placement.y,
-          z: Math.max(0, Math.round(placement.z)),
-          rotation: Math.round(placement.rotation),
-          flipped: placement.flipped ?? false,
-          route: encodePieceOptions(placement),
-        });
       } else if (mutation.type === "removeTrack") {
         const index = nextPieces.findIndex(({ id }) => id === mutation.id);
         if (index < 0) throw new Error("Track no longer exists");
@@ -152,15 +155,6 @@ export async function applyRailwayMutations({
         const index = nextAssets.findIndex((asset) => asset.id === id);
         if (index < 0) nextAssets.push(placement);
         else nextAssets[index] = placement;
-        tx.upsert(app.landscapeAssets, id, {
-          layoutId,
-          join_code: joinCode,
-          kind: mutation.kind,
-          x: placement.x,
-          y: placement.y,
-          rotation: mutation.rotation,
-          owner_id: actorId,
-        });
       } else {
         const index = nextAssets.findIndex(({ id }) => id === mutation.id);
         if (index < 0) throw new Error("Scenery no longer exists");
@@ -181,10 +175,16 @@ export async function applyRailwayMutations({
     const previousCells = sceneCells(pieces, assets);
     const nextCells = sceneCells(nextPieces, nextAssets);
     for (const key of new Set([...previousCells.keys(), ...nextCells.keys()])) {
-      const previous = previousCells.get(key)!;
-      const next = nextCells.get(key) ?? {
-        gridX: previous.gridX,
-        gridY: previous.gridY,
+      const previous = previousCells.get(key);
+      const current = nextCells.get(key);
+      // Unedited assets retain their object identity. Rail markers only store occupancy.
+      if (
+        previous?.asset === current?.asset &&
+        Boolean(previous?.railCount) === Boolean(current?.railCount)
+      ) continue;
+      const next = current ?? {
+        gridX: previous!.gridX,
+        gridY: previous!.gridY,
         railCount: 0,
       };
       const id = getLandscapeCellId(layoutId, next.gridX, next.gridY);
@@ -196,7 +196,7 @@ export async function applyRailwayMutations({
         x: next.gridX * LANDSCAPE_GRID_SIZE,
         y: next.gridY * LANDSCAPE_GRID_SIZE,
         rotation: asset?.rotation ?? 0,
-        owner_id: actorId,
+        owner_id: asset?.ownerId ?? actorId,
       });
     }
 

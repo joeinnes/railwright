@@ -1,5 +1,6 @@
 import type { JazzClient } from "jazz-tools/react";
 import { expect, it, vi } from "vitest";
+import { getLandscapeCellId } from "../../src/track-model.js";
 import { applyRailwayMutations, tidyRailwayLayout } from "../../src/railway-mutations.js";
 
 it("rejects moving rail onto scenery", async () => {
@@ -71,4 +72,101 @@ it("tidies conflicting scenery and exact duplicate track placements", async () =
   expect(result.pieces).toHaveLength(1);
   expect(result.assets).toHaveLength(1);
   expect(result.assets[0]?.x).not.toBe(0);
+});
+
+function sharedScene() {
+  const transaction = {
+    update: vi.fn(),
+    upsert: vi.fn(),
+    delete: vi.fn(),
+    commit: vi.fn(async () => ({ wait: vi.fn(async () => {}) })),
+    rollback: vi.fn(),
+  };
+  const piece = {
+    id: "switch",
+    kind: "switch-straight" as const,
+    x: 0,
+    y: 0,
+    z: 0,
+    rotation: 0,
+  };
+  const layoutId = "00000000-0000-4000-8000-000000000001";
+  const tree = {
+    id: getLandscapeCellId(layoutId, 0, 5),
+    kind: "tree" as const,
+    x: 0,
+    y: 540,
+    rotation: 0,
+    ownerId: "alice",
+  };
+  const scene = {
+    db: { beginTransaction: () => transaction } as unknown as JazzClient["db"],
+    layoutId,
+    joinCode: "join-code",
+    actorId: "bob",
+    pieces: [piece],
+    assets: [tree],
+  };
+  return { scene, piece, tree, transaction };
+}
+
+it("keeps independent switch edits from the same starting snapshot", async () => {
+  const { scene, piece, transaction } = sharedScene();
+  const row = { ...piece, route: 0 };
+  transaction.update.mockImplementation((_table, _id, patch) => Object.assign(row, patch));
+  await Promise.all([
+    applyRailwayMutations({
+      ...scene,
+      actorId: "alice",
+      mutations: [{ type: "updateTrack", placement: { ...piece, x: 216 } }],
+    }),
+    applyRailwayMutations({
+      ...scene,
+      mutations: [{ type: "updateTrack", placement: { ...piece, route: 1 } }],
+    }),
+  ]);
+  expect(row).toMatchObject({ x: 216, route: 1 });
+  expect(transaction.update.mock.calls.map((call) => call[2])).toEqual([{ x: 216 }, { route: 1 }]);
+});
+
+it("writes only the painted tile once, leaving another builder’s tree and rail markers alone", async () => {
+  const { scene, transaction } = sharedScene();
+  await applyRailwayMutations({
+    ...scene,
+    mutations: [{ type: "upsertAsset", gridX: 1, gridY: 5, kind: "tree", rotation: 90 }],
+  });
+  expect(transaction.upsert).toHaveBeenCalledOnce();
+  expect(transaction.upsert.mock.calls[0].slice(1)).toEqual([
+    getLandscapeCellId(scene.layoutId, 1, 5),
+    expect.objectContaining({ kind: "tree", rotation: 90, owner_id: "bob" }),
+  ]);
+});
+
+it("keeps shared rail markers until the last rail leaves and clears erased scenery", async () => {
+  const { scene, piece, tree, transaction } = sharedScene();
+  await applyRailwayMutations({
+    ...scene,
+    pieces: [piece, { ...piece, id: "second" }],
+    mutations: [
+      { type: "removeTrack", id: "second" },
+      { type: "removeAsset", id: tree.id },
+    ],
+  });
+  expect(transaction.upsert).toHaveBeenCalledOnce();
+  expect(transaction.upsert.mock.calls[0].slice(1)).toEqual([
+    tree.id,
+    expect.objectContaining({ kind: "empty" }),
+  ]);
+
+  transaction.upsert.mockClear();
+  await applyRailwayMutations({
+    ...scene,
+    mutations: [{ type: "removeTrack", id: piece.id }],
+  });
+  expect(transaction.upsert).toHaveBeenCalledWith(
+    expect.anything(),
+    getLandscapeCellId(scene.layoutId, 0, 0),
+    expect.objectContaining({ kind: "empty" }),
+  );
+  expect(transaction.upsert.mock.calls.every(([, id]) => id !== tree.id)).toBe(true);
 });
