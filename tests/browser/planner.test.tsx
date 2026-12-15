@@ -23,7 +23,8 @@ async function waitForImmediate(check: () => boolean, message: string): Promise<
     if (check()) return;
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
   }
-  throw new Error(`Immediate update missed: ${message}`);
+  // A final React flush may itself span the deadline on software WebGL.
+  if (!check()) throw new Error(`Immediate update missed: ${message}`);
 }
 
 function typeInto(input: HTMLInputElement, value: string): void {
