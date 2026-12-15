@@ -90,17 +90,16 @@ try {
   const start = demo.getByRole("button", { name: "Build village loop" });
   await start.waitFor();
   await demo.waitForFunction(() => document.querySelector(".empty-canvas img")?.naturalWidth > 0);
-  async function capture(name) {
-    const bytes = await demo.screenshot({
-      type: "jpeg",
-      quality: 72,
-      mask: [demo.locator("#sharing")],
-    });
-    console.log("preview-" + name + " " + bytes.toString("base64"));
+  async function checkViewport() {
+    assert.equal(
+      await demo.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.ok(await start.isVisible());
   }
-  await capture("desktop");
+  await checkViewport();
   await demo.setViewportSize({ width: 390, height: 844 });
-  await capture("mobile");
+  await checkViewport();
   await start.click();
   await demo.locator('canvas[data-piece-count="8"][data-asset-count="3"]').waitFor();
   await demo.getByLabel("Place train").click();
@@ -108,14 +107,14 @@ try {
   await demo.getByLabel("Railway set").selectOption("night");
   await demo.setViewportSize({ width: 1280, height: 800 });
   await demo.waitForFunction(() => document.querySelector(".planner")?.dataset.finish === "night");
-  await capture("night");
+
   await demo.getByLabel("Ride along").click();
   await demo.getByLabel("Train throttle").waitFor();
   await demo.getByLabel("Plan view").click();
   await demo.getByLabel("Railway set").selectOption("country");
   await demo.getByLabel("Landscape mode").click();
   await demo.waitForFunction(() => document.querySelector(".asset-thumbnail")?.naturalWidth > 0);
-  await capture("landscape");
+
   await demo.close();
   const owner = await ownerContext.newPage();
   owner.on("pageerror", (error) => console.error(`owner: ${error.message}`));
@@ -135,6 +134,22 @@ try {
   await collaborator.getByTestId("layout-tab").filter({ hasText: "First railway" }).waitFor();
   await captureNextTransaction(owner);
   await owner.locator('[aria-label="Add Short straight track"]').click();
+  await owner.waitForFunction(
+    () =>
+      document.querySelector(".interaction-canvas")?.dataset.pieceCount === "1" ||
+      !!document.querySelector(".save-error"),
+    null,
+    { timeout: 5000 },
+  );
+  console.log(
+    "Owner after add",
+    await owner.evaluate(() => ({
+      pieces: document.querySelector(".interaction-canvas")?.dataset.pieceCount,
+      error: !!document.querySelector(".save-error"),
+      captured: !!window.sharingWrite,
+      method: window.jazzClient.db.beginTransaction.name,
+    })),
+  );
   await waitForCapturedWrite(owner);
   await owner
     .locator('canvas[aria-label="Track layout controls"][data-piece-count="1"]')

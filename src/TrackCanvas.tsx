@@ -573,7 +573,7 @@ export function TrackCanvas({
   const interactionRef = useRef<Interaction | undefined>(undefined);
   const derailmentFocused = useRef(false);
   const [size, setSize] = useState<Size>({ width: 900, height: 700 });
-  const [view, setView] = useState<ViewTransform>({ originX: 450, originY: 330, zoom: 0.9 });
+  const [view, setView] = useState<ViewTransform>({ originX: 450, originY: 350, zoom: 0.9 });
   const [preview, setPreview] = useState<TrackPlacement>();
 
   const visiblePieces = useMemo(
@@ -584,7 +584,7 @@ export function TrackCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    let previous: Size | undefined;
+    let previous: Size = { width: 900, height: 700 };
     const observer = new ResizeObserver(([entry]) => {
       const next = { width: entry.contentRect.width, height: entry.contentRect.height };
       setSize(next);
@@ -592,8 +592,8 @@ export function TrackCanvas({
       previous = next;
       setView((current) => ({
         ...current,
-        originX: next.width / 2 + (before ? current.originX - before.width / 2 : 0),
-        originY: next.height / 2 + (before ? current.originY - before.height / 2 : 0),
+        originX: current.originX + (next.width - before.width) / 2,
+        originY: current.originY + (next.height - before.height) / 2,
       }));
     });
     observer.observe(canvas);
@@ -832,7 +832,10 @@ export function TrackCanvas({
                 setView({
                   originX: size.width / 2,
                   originY: size.height / 2,
-                  zoom: Math.min(1.35, (size.width - 36) / 480, (size.height - 120) / 320),
+                  zoom: Math.max(
+                    0.35,
+                    Math.min(1.35, (size.width - 36) / 480, (size.height - 120) / 320),
+                  ),
                 });
                 onStart?.();
               }}

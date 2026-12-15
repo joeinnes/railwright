@@ -11,7 +11,7 @@ import {
   Vector3,
   type Group,
 } from "three";
-import { modelGeometry, type Finish } from "./workshop.js";
+import { modelMaterial, modelGeometry, type Finish } from "./workshop.js";
 import {
   getOpenConnectors,
   getProceduralGridOrigin,
@@ -371,10 +371,9 @@ function WoodenPiece({
 export const FinishContext = createContext<Finish>("wood");
 function Model({ kind, size = 1 }: { kind: Parameters<typeof modelGeometry>[0]; size?: number }) {
   const finish = useContext(FinishContext);
+  const geometry = modelGeometry(kind, finish);
   return (
-    <mesh geometry={modelGeometry(kind, finish)} scale={size}>
-      <meshStandardMaterial vertexColors roughness={finish === "wood" ? 0.65 : 0.85} />
-    </mesh>
+    <mesh dispose={null} geometry={geometry} material={modelMaterial(geometry)} scale={size} />
   );
 }
 
@@ -471,6 +470,7 @@ function SceneCamera({
     camera.updateProjectionMatrix();
     canvas.dataset.planCameraZoom = String(camera.zoom);
     if (derailmentPose) {
+      camera.updateMatrixWorld();
       const projectedTarget = new Vector3(
         derailmentPose.x,
         derailmentPose.z,
@@ -580,7 +580,9 @@ function AnimatedTrain({
   derailed: boolean;
   reportRemoteProgress?: boolean;
 }) {
-  const night = useContext(FinishContext) === "night";
+  const finish = useContext(FinishContext);
+  const night = finish === "night";
+  const railHeight = finish === "wood" ? 3.5 : 5;
   const style = train.style ?? "classic";
   const locomotive = useRef<Group>(null);
   const carriage = useRef<Group>(null);
@@ -631,12 +633,12 @@ function AnimatedTrain({
       );
       locomotive.current.position.set(
         locomotivePose.x + locomotiveOffset.x,
-        locomotivePose.z + 7,
+        locomotivePose.z + railHeight,
         locomotivePose.y + locomotiveOffset.y,
       );
       carriage.current.position.set(
         carriagePose.x + carriageOffset.x,
-        carriagePose.z + 7,
+        carriagePose.z + railHeight,
         carriagePose.y + carriageOffset.y,
       );
       locomotive.current.rotation.x = elapsed * 5;
@@ -647,11 +649,13 @@ function AnimatedTrain({
         Math.min(
           setFloorClearance(
             locomotive.current,
-            (locomotivePose.z + 6) * (1 - settlingProgress) + landingArc,
+            (locomotivePose.z + railHeight - TERRAIN_SURFACE_HEIGHT) * (1 - settlingProgress) +
+              landingArc,
           ),
           setFloorClearance(
             carriage.current,
-            (carriagePose.z + 6) * (1 - settlingProgress) + landingArc * 0.8,
+            (carriagePose.z + railHeight - TERRAIN_SURFACE_HEIGHT) * (1 - settlingProgress) +
+              landingArc * 0.8,
           ),
         ),
       );
@@ -673,11 +677,15 @@ function AnimatedTrain({
     );
     const blend = initialised.current && onTurntable ? 1 - Math.exp(-10 * delta) : 1;
     locomotive.current.position.lerp(
-      locomotiveTarget.current.set(locomotivePose.x, locomotivePose.z + 7, locomotivePose.y),
+      locomotiveTarget.current.set(
+        locomotivePose.x,
+        locomotivePose.z + railHeight,
+        locomotivePose.y,
+      ),
       blend,
     );
     carriage.current.position.lerp(
-      carriageTarget.current.set(carriagePose.x, carriagePose.z + 7, carriagePose.y),
+      carriageTarget.current.set(carriagePose.x, carriagePose.z + railHeight, carriagePose.y),
       blend,
     );
     const locomotiveRotation = -(locomotivePose.heading / 180) * Math.PI;

@@ -243,12 +243,14 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   }>();
   const derailedTrain = useRef<TrainPlacement | undefined>(undefined);
   const {
+    ready: sceneReady,
     pieces: pieceRows,
     trains: trainRows,
     terrain: terrainRows,
     assets: assetRows,
   } = useRailwaySceneRows(activeLayoutId, reportError);
   useEffect(() => {
+    setViewMode("plan");
     setTrainFailure(undefined);
     derailedTrain.current = undefined;
     setPendingTrainMotion(undefined);
@@ -724,7 +726,12 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
             <TrackCanvas
               key={activeLayoutId}
               onStart={
-                activeLayout?.join_code && ownerId && !assets.length && !terrain.length
+                sceneReady &&
+                activeLayout?.join_code &&
+                ownerId &&
+                !pieces.length &&
+                !assets.length &&
+                !terrain.length
                   ? () => {
                       const mutations: RailwayMutation[] = buildStarterLoop().map((placement) => ({
                         type: "addTrack",

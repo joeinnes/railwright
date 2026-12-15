@@ -28,14 +28,14 @@ npm test
 
 Every layout, track piece, train, terrain cell and scenery asset is stored in Jazz. Camera position, active tools and selection are intentionally local UI state. Layout invite links contain a random join code; the permission policy validates that code before creating membership. Members may edit shared track and scenery, while only a train's owner may move or remove it.
 
-Local development works without a server. Cross-browser collaboration requires `VITE_JAZZ_APP_ID` and `VITE_JAZZ_SERVER_URL` plus the deployed schema and permissions for that Jazz app.
+Each browser starts with a device account. Open the same invite in a second browser to collaborate. Keep invite links private since anyone with the link can edit that layout.
 
 ## Jazz architecture
 
-The Jazz example is split by responsibility:
+Railwright uses Jazz for storage, permissions and sync.
 
 - [`schema.ts`](./schema.ts) defines the shared rows and relations.
-- The permissions in [`schema.ts`](./schema.ts) defines who may read and change them.
+- The permissions in [`schema.ts`](./schema.ts) define who may read and change them.
 - [`src/railway-jazz.ts`](./src/railway-jazz.ts) contains subscriptions, invite and presence workflows, and the small row codecs needed by the railway model.
 - [`src/Planner.tsx`](./src/Planner.tsx) issues domain-specific writes and owns only local interface state such as the camera, current tool and selection.
 

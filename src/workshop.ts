@@ -37,6 +37,7 @@ const ink = "#23333c",
 // All pieces share a Y-up bench. Bake paint into one mesh per design.
 class Bench {
   parts: BufferGeometry[] = [];
+  lit = new Set<BufferGeometry>();
   glass: string;
   detail: boolean;
   constructor(finish: Finish = "wood") {
@@ -50,6 +51,8 @@ class Bench {
     const colours = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < colours.length; i += 3) tint.toArray(colours, i);
     g.setAttribute("color", new Float32BufferAttribute(colours, 3));
+    if (this.glass === "#ffcd63" && (colour === this.glass || colour === "#ffe392"))
+      this.lit.add(g);
     this.parts.push(g);
   }
   block(
@@ -89,7 +92,14 @@ class Bench {
     this.paint(new SphereGeometry(1, 14, 10).scale(r, h, d), c, x, y, z);
   }
   finish() {
-    const geometry = mergeGeometries(this.parts);
+    // Batch the luminous surfaces separately so windows still glow in shade.
+    const solid = this.parts.filter((part) => !this.lit.has(part));
+    const geometry = mergeGeometries([...solid, ...this.lit]);
+    if (this.lit.size) {
+      const offset = solid.reduce((n, part) => n + part.attributes.position.count, 0);
+      geometry.addGroup(0, offset, 0);
+      geometry.addGroup(offset, geometry.attributes.position.count - offset, 1);
+    }
     geometry.computeBoundingBox();
     const box = geometry.boundingBox!,
       centre = box.getCenter(new Vector3());
@@ -423,6 +433,13 @@ export function modelGeometry(kind: Model, finish: Finish) {
 let renderer: WebGLRenderer | undefined;
 const pictures = new Map<string, string>();
 const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+const litPaint = [
+  paint,
+  new MeshStandardMaterial({ vertexColors: true, emissive: "#ffad42", emissiveIntensity: 1.35 }),
+];
+export function modelMaterial(geometry: BufferGeometry) {
+  return geometry.groups.length ? litPaint : paint;
+}
 export function picture(kind: LandscapeAssetKind | "welcome", finish: Finish) {
   const key = kind + finish;
   const previous = pictures.get(key);
@@ -437,7 +454,8 @@ export function picture(kind: LandscapeAssetKind | "welcome", finish: Finish) {
   scene.add(sun, new HemisphereLight("#fffaff", "#b99b87", 1.85));
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 800);
   const add = (id: Model, x: number, y: number, z: number, scale: number, angle = 0) => {
-    const mesh = new Mesh(modelGeometry(id, finish), paint);
+    const geometry = modelGeometry(id, finish);
+    const mesh = new Mesh(geometry, modelMaterial(geometry));
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(scale);
     mesh.rotation.y = angle;
@@ -477,15 +495,15 @@ export function picture(kind: LandscapeAssetKind | "welcome", finish: Finish) {
   camera.updateMatrixWorld();
   const projected = bounds.applyMatrix4(camera.matrixWorldInverse);
   const span = projected.getSize(new Vector3());
-  const w = hero ? 87 : Math.max(span.x, span.y) * 0.55;
+  const w = hero ? 91 : Math.max(span.x, span.y) * 0.55;
   const h = hero ? w * 0.625 : w;
   camera.left = -w;
   camera.right = w;
   camera.top = h;
   camera.bottom = -h;
   if (hero) {
-    camera.top += 1;
-    camera.bottom += 1;
+    camera.top -= 3;
+    camera.bottom -= 3;
   }
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);

@@ -92,6 +92,7 @@ export function useRailwaySceneRows(
   layoutId: string | undefined,
   reportError: (error?: unknown) => void,
 ): {
+  ready: boolean;
   pieces: TrackPieceRow[];
   trains: TrainRow[];
   terrain: TerrainCellRow[];
@@ -109,6 +110,7 @@ export function useRailwaySceneRows(
   }, [assets.error, pieces.error, reportError, terrain.error, trains.error]);
 
   return {
+    ready: Boolean(layoutId && pieces.data && assets.data && terrain.data && trains.data),
     pieces: pieces.data ?? [],
     trains: trains.data ?? [],
     terrain: terrain.data ?? [],
