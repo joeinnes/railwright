@@ -102,6 +102,7 @@ const SCENERY_CATEGORIES = {
     { kind: "tent", label: "Tent" },
     { kind: "sign", label: "Sign" },
     { kind: "stump", label: "Tree stump" },
+    { kind: "lighthouse", label: "Lighthouse" },
   ],
 } satisfies Record<string, { kind: LandscapeAssetKind; label: string }[]>;
 type SceneryCategory = keyof typeof SCENERY_CATEGORIES;

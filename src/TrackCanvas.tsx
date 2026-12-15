@@ -95,7 +95,8 @@ export type LandscapeAssetKind =
   | "parasol"
   | "tent"
   | "sign"
-  | "stump";
+  | "stump"
+  | "lighthouse";
 export type TerrainCellPlacement = {
   id: string;
   gridX: number;

@@ -911,7 +911,7 @@ describe("wooden track planner", () => {
         "Industrial tower",
         "Cooling tower",
       ],
-      Other: ["Planter", "Parasol", "Tent", "Sign", "Tree stump"],
+      Other: ["Planter", "Parasol", "Tent", "Sign", "Tree stump", "Lighthouse"],
     };
     expect(
       [...container.querySelectorAll('[data-testid="scenery-category"]')].map((button) =>
@@ -972,6 +972,7 @@ describe("wooden track planner", () => {
       ["Commercial", "Skyscraper", "skyscraper"],
       ["Industrial", "Storage tank", "tank"],
       ["Other", "Planter", "planter"],
+      ["Other", "Lighthouse", "lighthouse"],
     ] as const;
     for (const [index, [category, label]] of placedScenery.entries()) {
       const categoryButton = [
@@ -1001,9 +1002,9 @@ describe("wooden track planner", () => {
     }
     await waitFor(
       () =>
-        container?.querySelector("canvas")?.dataset.assetCount === "5" &&
+        container?.querySelector("canvas")?.dataset.assetCount === "6" &&
         container?.querySelector("canvas")?.dataset.assetKinds ===
-          "cactus,cottage,planter,skyscraper,tank" &&
+          "cactus,cottage,lighthouse,planter,skyscraper,tank" &&
         container?.querySelector("canvas")?.dataset.modelsReady === "true",
       "scenery from every category in the 3D scene",
     );
@@ -1053,7 +1054,7 @@ describe("wooden track planner", () => {
     });
     await waitFor(
       () =>
-        container?.querySelector("canvas")?.dataset.assetCount === "5" &&
+        container?.querySelector("canvas")?.dataset.assetCount === "6" &&
         !(container?.querySelector("canvas")?.dataset.assetKinds ?? "").includes("planter"),
       "scenery replaces the occupied cell",
     );
@@ -1072,7 +1073,7 @@ describe("wooden track planner", () => {
       );
     });
     await waitFor(
-      () => container?.querySelector("canvas")?.dataset.assetCount === "4",
+      () => container?.querySelector("canvas")?.dataset.assetCount === "5",
       "erased scenery",
     );
     await act(async () => {

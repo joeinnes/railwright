@@ -15,6 +15,17 @@ describe("Railwright model sets", () => {
       expect(loop.some((piece) => trackOccupiesLandscapeCell(piece, x, 0))).toBe(false);
   });
   for (const finish of Object.keys(finishes) as Finish[]) {
+    it("grounds the " + finish + " lighthouse and lights its lantern only at night", () => {
+      const geometry = modelGeometry("lighthouse", finish);
+      const bounds = geometry.boundingBox!;
+      expect(bounds.min.y).toBeCloseTo(0);
+      expect(bounds.max.y).toBeCloseTo(1);
+      expect(bounds.getSize(new Vector3()).x).toBeLessThan(0.6);
+      expect(geometry.attributes.position.count).toBe(geometry.attributes.color.count);
+      expect(geometry.groups.map((group) => group.materialIndex)).toEqual(
+        finish === "night" ? [0, 1] : [],
+      );
+    });
     it("fits each " + finish + " vehicle between the couplings and seats it on the rails", () => {
       for (const style of ["classic", "freight", "passenger", "bullet", "city", "tram"] as const) {
         for (const part of ["engine", "coach"] as const) {

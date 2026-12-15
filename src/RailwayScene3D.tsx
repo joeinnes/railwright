@@ -107,6 +107,7 @@ const ASSET_FIT_SIZES: Record<LandscapeAssetKind, number> = {
   tent: 62,
   sign: 42,
   stump: 38,
+  lighthouse: 132,
 };
 const TRAIN_PROGRESS_PER_SECOND = 0.08 / 0.3;
 const TRAIN_SPEED_FACTORS = [0, 0.25, 0.5, 1, 2, 4];
