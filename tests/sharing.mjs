@@ -134,22 +134,6 @@ try {
   await collaborator.getByTestId("layout-tab").filter({ hasText: "First railway" }).waitFor();
   await captureNextTransaction(owner);
   await owner.locator('[aria-label="Add Short straight track"]').click();
-  await owner.waitForFunction(
-    () =>
-      document.querySelector(".interaction-canvas")?.dataset.pieceCount === "1" ||
-      !!document.querySelector(".save-error"),
-    null,
-    { timeout: 5000 },
-  );
-  console.log(
-    "Owner after add",
-    await owner.evaluate(() => ({
-      pieces: document.querySelector(".interaction-canvas")?.dataset.pieceCount,
-      error: !!document.querySelector(".save-error"),
-      captured: !!window.sharingWrite,
-      method: window.jazzClient.db.beginTransaction.name,
-    })),
-  );
   await waitForCapturedWrite(owner);
   await owner
     .locator('canvas[aria-label="Track layout controls"][data-piece-count="1"]')
