@@ -84,6 +84,39 @@ async function waitForCapturedWrite(page) {
 }
 
 try {
+  const demo = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  demo.on("pageerror", (error) => console.error(error.message));
+  await demo.goto(baseUrl);
+  const start = demo.getByRole("button", { name: "Build village loop" });
+  await start.waitFor();
+  await demo.waitForFunction(() => document.querySelector(".empty-canvas img")?.naturalWidth > 0);
+  async function capture(name) {
+    const bytes = await demo.screenshot({
+      type: "jpeg",
+      quality: 72,
+      mask: [demo.locator("#sharing")],
+    });
+    console.log("preview-" + name + " " + bytes.toString("base64"));
+  }
+  await capture("desktop");
+  await demo.setViewportSize({ width: 390, height: 844 });
+  await capture("mobile");
+  await start.click();
+  await demo.locator('canvas[data-piece-count="8"][data-asset-count="3"]').waitFor();
+  await demo.getByLabel("Place train").click();
+  await demo.locator('canvas[data-train-count="1"]').first().waitFor();
+  await demo.getByLabel("Railway set").selectOption("night");
+  await demo.setViewportSize({ width: 1280, height: 800 });
+  await demo.waitForFunction(() => document.querySelector(".planner")?.dataset.finish === "night");
+  await capture("night");
+  await demo.getByLabel("Ride along").click();
+  await demo.getByLabel("Train throttle").waitFor();
+  await demo.getByLabel("Plan view").click();
+  await demo.getByLabel("Railway set").selectOption("country");
+  await demo.getByLabel("Landscape mode").click();
+  await demo.waitForFunction(() => document.querySelector(".asset-thumbnail")?.naturalWidth > 0);
+  await capture("landscape");
+  await demo.close();
   const owner = await ownerContext.newPage();
   owner.on("pageerror", (error) => console.error(`owner: ${error.message}`));
   await owner.goto(baseUrl);

@@ -269,7 +269,7 @@ describe("wooden track planner", () => {
     const initialLayout = container.querySelector<HTMLButtonElement>('[data-testid="layout-tab"]')!;
     const initialLayoutId = initialLayout.dataset.layoutId!;
     const initialJoinCode = initialLayout.dataset.joinCode!;
-    const ownerId = jazzClient.session!.user.account!;
+    const ownerId = jazzClient.session!.user!;
     let externalPieceId = "";
     await act(async () => {
       externalPieceId = jazzClient.db.insert(app.trackPieces, {

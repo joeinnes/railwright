@@ -7,12 +7,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm install
       - run: npm run build
       - run: npx wrangler deploy --dry-run
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - run: npm run test:sharing
+      - run: npx vitest run --config vitest.config.ts
+        if: success() || failure()
+      - run: npx vitest run --config vitest.config.browser.ts
+        if: success() || failure()
