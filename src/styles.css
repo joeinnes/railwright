@@ -448,6 +448,50 @@ button:active:not(:disabled) {
   appearance: auto;
 }
 
+.train-toolbar:has(.plan-train-controls) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.train-toolbar:has(.plan-train-controls) select {
+  min-width: 0;
+  width: 100%;
+}
+
+.plan-train-controls {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-train-controls button {
+  min-width: 64px;
+  background: var(--pine);
+  color: white;
+}
+
+.plan-train-controls label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-train-controls input {
+  flex: 1;
+  min-width: 0;
+  height: 35px;
+  margin: 0;
+  accent-color: var(--pine);
+  cursor: pointer;
+}
+
 .train-throttle {
   position: absolute;
   right: 18px;
@@ -530,7 +574,7 @@ button:active:not(:disabled) {
 
 .train-failure {
   position: absolute;
-  top: 68px;
+  top: 114px;
   left: 50%;
   z-index: 3;
   padding: 9px 13px;
@@ -543,7 +587,7 @@ button:active:not(:disabled) {
 }
 
 .mode-switch button[aria-pressed="true"],
-.train-toolbar button:last-child:not(:disabled) {
+.train-toolbar > button:last-of-type:not(:disabled) {
   color: #fff;
   background: var(--pine);
 }
@@ -594,6 +638,10 @@ button:active:not(:disabled) {
 .route-controls button[aria-pressed="true"] {
   color: #fff;
   background: #536f82;
+}
+
+.parts-toggle {
+  display: none;
 }
 
 .parts-box {
@@ -1542,6 +1590,14 @@ button:active:not(:disabled) {
   .piece-toolbar > span:not(.route-controls) {
     display: none;
   }
+}
+
+@media (max-width: 1250px) {
+  .train-failure {
+    top: 170px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
   .train-toolbar {
     top: 76px;
     left: 18px;
@@ -1551,8 +1607,9 @@ button:active:not(:disabled) {
     top: 18px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (max-width: 960px) {
   .planner {
+    --parts-size: min(36dvh, 320px);
     grid-template-rows: 105px minmax(0, 1fr);
   }
   .topbar {
@@ -1588,7 +1645,24 @@ button:active:not(:disabled) {
   }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) min(36dvh, 320px);
+    grid-template-rows: minmax(0, 1fr) 44px calc(var(--parts-size) - 44px);
+  }
+  .planner[data-parts-open="false"] {
+    --parts-size: 44px;
+  }
+  .planner[data-parts-open="false"] .parts-box {
+    display: none;
+  }
+  .parts-toggle {
+    display: block;
+    border: 0;
+    border-block: 1px solid var(--edge);
+    background: var(--paper);
+    color: var(--pine);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    outline-offset: -4px;
   }
   .parts-box {
     border-top: 1px solid var(--edge);
@@ -1656,11 +1730,11 @@ button:active:not(:disabled) {
   .ai-chat,
   .ai-chat-launcher {
     right: 8px;
-    bottom: calc(min(36dvh, 320px) + 8px);
+    bottom: calc(var(--parts-size) + 8px);
   }
   .ai-chat {
-    bottom: calc(min(36dvh, 320px) + 62px);
-    max-height: calc(64dvh - 74px);
+    bottom: calc(var(--parts-size) + 62px);
+    max-height: calc(100dvh - var(--parts-size) - 74px);
   }
   .train-throttle {
     right: 65px;
@@ -1697,10 +1771,22 @@ button:active:not(:disabled) {
     margin-top: 8px;
   }
 }
-@media (max-height: 570px) and (max-width: 760px) {
+@media (orientation: landscape) and (max-height: 570px) and (max-width: 760px),
+  (orientation: landscape) and (max-height: 500px) and (max-width: 960px) {
+  .planner {
+    --parts-size: 240px;
+  }
   .workspace {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 1fr) var(--parts-size);
+    grid-template-rows: 44px minmax(0, 1fr);
+  }
+  .canvas-region {
+    grid-row: 1 / -1;
+  }
+  .parts-toggle[aria-expanded="false"] {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    writing-mode: vertical-rl;
   }
   .empty-canvas img {
     display: none;
@@ -1709,7 +1795,7 @@ button:active:not(:disabled) {
     font-size: 20px;
   }
   .ai-chat-launcher {
-    right: 248px;
+    right: calc(var(--parts-size) + 8px);
     bottom: 8px;
   }
   .ai-chat {

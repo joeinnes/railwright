@@ -1,7 +1,7 @@
 import type { JazzClient } from "jazz-tools/react";
-import { app } from "../railway.js";
+import { app, type TrackPieceRow } from "../railway.js";
 import type { LandscapeAssetKind, LandscapeAssetPlacement } from "./TrackCanvas.js";
-import { encodePieceOptions } from "./railway-jazz.js";
+import { encodePieceOptions, trackPlacementFromRow } from "./railway-jazz.js";
 import {
   getLandscapeCellId,
   getWorldPaths,
@@ -14,10 +14,12 @@ type RailwayDb = JazzClient["db"];
 
 export type RailwayMutation =
   | { type: "addTrack"; placement: Omit<TrackPlacement, "id"> }
+  | { type: "restoreTrack"; row: TrackPieceRow }
   | { type: "updateTrack"; placement: TrackPlacement }
   | { type: "removeTrack"; id: string }
   | {
       type: "upsertAsset";
+      ownerId?: string;
       gridX: number;
       gridY: number;
       kind: LandscapeAssetKind;
@@ -89,7 +91,11 @@ export async function applyRailwayMutations({
   pieces,
   assets,
   mutations,
+  transaction: supplied,
+  hasTerrainWrite = false,
 }: {
+  hasTerrainWrite?: boolean;
+  transaction?: ReturnType<RailwayDb["beginTransaction"]>;
   db: RailwayDb;
   layoutId: string;
   joinCode: string;
@@ -100,7 +106,7 @@ export async function applyRailwayMutations({
 }) {
   // A tidy or unchanged edit may have no writes. Jazz rejects empty commits.
   let tx: ReturnType<typeof db.beginTransaction> | undefined;
-  const transaction = () => (tx ??= db.beginTransaction());
+  const transaction = () => (tx ??= supplied ?? db.beginTransaction());
   const nextPieces = [...pieces];
   const nextAssets = [...assets];
   const createdTrackIds: string[] = [];
@@ -122,6 +128,14 @@ export async function applyRailwayMutations({
         });
         createdTrackIds.push(created.id);
         nextPieces.push({ ...placement, id: created.id });
+      } else if (mutation.type === "restoreTrack") {
+        const { id, ...data } = mutation.row;
+        const placement = trackPlacementFromRow(mutation.row);
+        if (!placement || nextPieces.some((piece) => piece.id === id)) {
+          throw new Error("Cannot restore this track");
+        }
+        transaction().restore(app.trackPieces, id, data);
+        nextPieces.push(placement);
       } else if (mutation.type === "updateTrack") {
         const index = nextPieces.findIndex(({ id }) => id === mutation.placement.id);
         if (index < 0) throw new Error("Track no longer exists");
@@ -152,7 +166,7 @@ export async function applyRailwayMutations({
           x: mutation.gridX * LANDSCAPE_GRID_SIZE,
           y: mutation.gridY * LANDSCAPE_GRID_SIZE,
           rotation: mutation.rotation,
-          ownerId: actorId,
+          ownerId: mutation.ownerId ?? actorId,
         };
         const index = nextAssets.findIndex((asset) => asset.id === id);
         if (index < 0) nextAssets.push(placement);
@@ -202,11 +216,12 @@ export async function applyRailwayMutations({
       });
     }
 
-    const committed = await tx?.commit();
+    if (!tx && supplied && !hasTerrainWrite) await supplied.rollback();
+    const committed = await (tx ?? (hasTerrainWrite ? supplied : undefined))?.commit();
     return { committed, pieces: nextPieces, assets: nextAssets, createdTrackIds };
   } catch (error) {
     try {
-      await tx?.rollback();
+      await (tx ?? supplied)?.rollback();
     } catch (rollbackError) {
       throw new AggregateError([error, rollbackError], "Railway mutation rollback failed");
     }

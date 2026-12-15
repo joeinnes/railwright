@@ -13,9 +13,11 @@ export function LayoutNavigation({
   activeLayoutId,
   ownerId,
   onSelect,
+  onShare,
   onManage,
   onCreate,
 }: LayoutListProps & {
+  onShare?: () => void;
   onManage: () => void;
   onCreate: (name: string) => void;
 }) {
@@ -60,8 +62,11 @@ export function LayoutNavigation({
           type="button"
           className="share-shortcut"
           onClick={() => {
-            document.querySelector("#sharing")?.scrollIntoView({ block: "nearest" });
-            document.getElementById("layout-invite-link")?.focus();
+            onShare?.();
+            requestAnimationFrame(() => {
+              document.querySelector("#sharing")?.scrollIntoView({ block: "nearest" });
+              document.getElementById("layout-invite-link")?.focus();
+            });
           }}
         >
           Share

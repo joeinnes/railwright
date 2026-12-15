@@ -13,8 +13,11 @@ import { finishes, picture, type Finish } from "./workshop.js";
 import { FinishContext, SceneryModelPreview } from "./RailwayScene3D.js";
 import { LayoutManager, LayoutNavigation } from "./LayoutManagement.js";
 import { RailwayAiCollaborator } from "./RailwayAi.js";
+import { PlanTrainControls } from "./PlanTrainControls.js";
 import { RailwayWebMcp } from "./RailwayWebMcp.js";
-import { applyRailwayMutations, type RailwayMutation } from "./railway-mutations.js";
+import { UndoRedoControls, useRailwayHistory } from "./UndoRedoControls.js";
+import { EditConflict } from "./railway-history.js";
+import { type RailwayMutation } from "./railway-mutations.js";
 import {
   encodeTrainDirection,
   type LocalFirstDbConfigOverrides,
@@ -29,7 +32,7 @@ import {
   TRACK_CATALOGUE,
   buildStarterLoop,
   flipSlopePlacement,
-  getLandscapeCellId,
+  LANDSCAPE_GRID_SIZE,
   mirrorTrackPlacement,
   placeAtOpenEnd,
   placeTrain,
@@ -222,6 +225,10 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const [localAiId, setLocalAiId] = useState<string>();
   const [mode, setMode] = useState<"track" | "landscape">("track");
   const [viewMode, setViewMode] = useState<"plan" | "ride">("plan");
+  const [planPartsOpen, setPlanPartsOpen] = useState(true);
+  const [ridePartsOpen, setRidePartsOpen] = useState(false);
+  const partsOpen = viewMode === "ride" ? ridePartsOpen : planPartsOpen;
+  const setPartsOpen = viewMode === "ride" ? setRidePartsOpen : setPlanPartsOpen;
   const [trainFailure, setTrainFailure] = useState<"derailed">();
   const [landscapeTool, setLandscapeTool] = useState<LandscapeTool>({
     type: "terrain",
@@ -316,37 +323,35 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     railwayLayouts.removeLayout(layoutId).then(() => setConfirmDeleteId(undefined));
   };
 
+  const history = useRailwayHistory(
+    db, activeLayoutId, activeLayout?.join_code, ownerId, sceneReady && !layoutManagerOpen,
+    reportError, setSelectedId,
+  );
   const mutateRailway = (mutations: RailwayMutation[], selectCreated = false): void => {
-    if (!activeLayoutId || !activeLayout?.join_code || !ownerId) return;
-    applyRailwayMutations({
-      db,
-      layoutId: activeLayoutId,
-      joinCode: activeLayout.join_code,
-      actorId: ownerId,
-      pieces,
-      assets,
-      mutations,
-    })
-      .then(({ committed, createdTrackIds }) => {
-        if (selectCreated) setSelectedId(createdTrackIds[0]);
-        if (committed) trackLocalSave(committed);
-      })
-      .catch(reportError);
+    history.run({ mutations }, selectCreated);
   };
 
   const addPiece = (kind: TrackKind): void => {
     if (!activeLayoutId || !activeLayout?.join_code || !ownerId) return;
-    const snapped = placeAtOpenEnd(kind, pieces, selectedId);
-    const definition = TRACK_CATALOGUE.find((candidate) => candidate.kind === kind)!;
-    let placement =
-      placementMirrored && canMirrorTrack(definition)
-        ? mirrorTrackPlacement(snapped, [...pieces, snapped])
-        : snapped;
-    if (placementFlipped && definition.paths.flat().some(({ z }) => z > 0)) {
-      placement = flipSlopePlacement(placement, [...pieces, placement]);
-    }
-    const { id: _id, ...newPlacement } = placement;
-    mutateRailway([{ type: "addTrack", placement: newPlacement }], true);
+    history.run(
+      {
+        mutations: [],
+        placeTrack(pieces) {
+          const snapped = placeAtOpenEnd(kind, pieces, selectedId);
+          const definition = TRACK_CATALOGUE.find((candidate) => candidate.kind === kind)!;
+          let placement =
+            placementMirrored && canMirrorTrack(definition)
+              ? mirrorTrackPlacement(snapped, [...pieces, snapped])
+              : snapped;
+          if (placementFlipped && definition.paths.flat().some(({ z }) => z > 0)) {
+            placement = flipSlopePlacement(placement, [...pieces, placement]);
+          }
+          const { id: _id, ...newPlacement } = placement;
+          return newPlacement;
+        },
+      },
+      true,
+    );
   };
 
   const updatePiece = (placement: TrackPlacement): void => {
@@ -444,7 +449,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
         progress: Math.round(train.progress * 1000),
         direction: encodeTrainDirection(
           train.direction,
-          train.style ?? "classic",
+          myTrain?.style ?? train.style ?? "classic",
           speed,
           direction,
           derailed,
@@ -484,21 +489,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   };
 
   const paintTerrain = (gridX: number, gridY: number, material: TerrainMaterial): void => {
-    if (!activeLayoutId || !activeLayout?.join_code || !ownerId) return;
-    const existing = terrainRows.find((row) => row.grid_x === gridX && row.grid_y === gridY);
-    if (existing) {
-      trackLocalSave(db.update(app.terrainCells, existing.id, { material }));
-      return;
-    }
-    const painted = db.upsert(app.terrainCells, getLandscapeCellId(activeLayoutId, gridX, gridY), {
-      layoutId: activeLayoutId,
-      join_code: activeLayout.join_code,
-      grid_x: gridX,
-      grid_y: gridY,
-      material,
-      owner_id: ownerId,
-    });
-    trackLocalSave(painted);
+    history.run({ mutations: [], paint: { gridX, gridY, material } });
   };
 
   const placeLandscapeAsset = (
@@ -512,18 +503,13 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   };
 
   const eraseLandscape = (gridX: number, gridY: number): void => {
-    const cell = terrainRows.find(
-      (row) => row.grid_x === gridX && row.grid_y === gridY && row.material !== "empty",
+    const assetsInCell = assets.filter(
+      (row) => row.x === gridX * LANDSCAPE_GRID_SIZE && row.y === gridY * LANDSCAPE_GRID_SIZE,
     );
-    if (cell) {
-      trackLocalSave(db.update(app.terrainCells, cell.id, { material: "empty" }));
-    }
-    const assetsInCell = assetRows.filter(
-      (row) => row.x === gridX * 108 && row.y === gridY * 108 && row.kind !== "empty",
-    );
-    if (assetsInCell.length) {
-      mutateRailway(assetsInCell.map(({ id }) => ({ type: "removeAsset", id })));
-    }
+    history.run({
+      mutations: assetsInCell.map(({ id }) => ({ type: "removeAsset", id })),
+      paint: { gridX, gridY, material: "empty" },
+    });
   };
 
   const inviteLink =
@@ -562,7 +548,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
 
   return (
     <FinishContext.Provider value={finish}>
-      <main data-finish={finish} className="planner" data-testid="planner">
+      <main data-finish={finish} className="planner" data-parts-open={partsOpen} data-testid="planner">
         <header className="topbar">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">
@@ -584,6 +570,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
             activeLayoutId={activeLayoutId}
             ownerId={ownerId}
             onSelect={selectLayout}
+            onShare={() => setPartsOpen(true)}
             onManage={() => setLayoutManagerOpen(true)}
             onCreate={(name) => {
               railwayLayouts.createLayout(name);
@@ -714,6 +701,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               >
                 Landscape
               </button>
+              <UndoRedoControls {...history} />
             </div>
 
             <div className="train-toolbar" aria-label="Train controls">
@@ -746,10 +734,16 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                   type="button"
                   aria-label="Ride along"
                   disabled={!myTrain}
-                  onClick={() => setViewMode("ride")}
+                  onClick={() => {
+                    setRidePartsOpen(false);
+                    setViewMode("ride");
+                  }}
                 >
                   Ride along
                 </button>
+              )}
+              {viewMode === "plan" && myTrain && pieces.length > 0 && (
+                <PlanTrainControls speed={trainSpeed} onSpeedChange={setTrainMotion} />
               )}
             </div>
             {viewMode === "ride" && (
@@ -924,7 +918,16 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
             )}
           </div>
 
-          <aside className="parts-box">
+          <button
+            type="button"
+            className="parts-toggle"
+            aria-controls="parts-box"
+            aria-expanded={partsOpen}
+            onClick={() => setPartsOpen(!partsOpen)}
+          >
+            {partsOpen ? "Hide parts" : "Show parts"}
+          </button>
+          <aside id="parts-box" className="parts-box">
             <label className="finish">
               Set
               <select
@@ -1129,7 +1132,9 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
         </section>
         {Boolean(error) && (
           <div className="save-error" role="alert">
-            Couldn’t complete that change. Check your connection and try again.
+            {error instanceof EditConflict
+              ? error.message
+              : "Couldn’t complete that change. Check your connection and try again."}
             <button type="button" onClick={() => reportError(null)}>
               Dismiss
             </button>

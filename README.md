@@ -15,6 +15,14 @@ npm run dev
 
 Choose **Build village loop** on an empty board or add individual pieces from the parts box. Place a train, choose its style and select **Ride along**. The set selector changes the local appearance of the same railway. The models and thumbnails are built in Three.js from the designs in [workshop.ts](src/workshop.ts).
 
+## Playing and editing
+
+After placing a train, use **Start**, **Stop** and **Speed** in plan view. **Ride along** shares the same speed setting. On phones the parts drawer closes when you first ride. Use **Show parts** or **Hide parts** to change it independently in each view. Find the lighthouse under **Landscape → Other**.
+
+Use **Undo** (Ctrl/⌘ Z) and **Redo** (Ctrl/⌘ Shift Z) for manual track, scenery and terrain edits. The village loop counts as one edit and each painted cell counts separately. The history holds up to 100 edits and resets when you switch layouts or reload. Train motion and AI edits are outside this history.
+
+Before replaying an edit, Railwright checks the affected records against the latest locally available data. A conflicting edit blocks replay. Changes that have yet to sync can still race with undo.
+
 ## Cloudflare
 
 `npm run build` generates Jazz bindings and permissions, checks TypeScript and builds the client. Run `npx wrangler dev` after building to exercise the Worker locally, or `npm run deploy` with Wrangler authenticated to publish it. The Worker serves the client and handles Jazz requests under `/jazz`. The two SQLite-backed Durable Objects keep the backend and core in the same deployment. Vite development uses local SQLite in `.jazz`, separate from Worker data.
