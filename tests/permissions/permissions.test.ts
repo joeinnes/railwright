@@ -230,8 +230,13 @@ describe("collaborative layout permissions", () => {
         owner_id: bobUser,
       }),
     );
-    expect(() => carol.update(app.trackPieces, track.id, { x: 216 })).toThrow(/read policy denied/);
-    await expect(carol.all(app.trackPieces.where({ id: track.id }))).resolves.toEqual([]);
+    const alice = testApp.as(aliceSession);
+    const piece = app.trackPieces.where({ id: track.id });
+    const before = await alice.all(piece, { tier: "remote" });
+    expect(before).toHaveLength(1);
+    await carol.expectDenied((db) => db.update(app.trackPieces, track.id, { x: 216 }));
+    await expect(carol.all(piece, { tier: "remote" })).resolves.toEqual([]);
+    await expect(alice.all(piece, { tier: "remote" })).resolves.toEqual(before);
 
     await expect(bob.all(app.trains.where({ layoutId: layout.id }))).resolves.toHaveLength(2);
     bob.expectAllowed((db) => db.update(app.trains, bobTrain.id, { progress: 750 }));
