@@ -455,21 +455,25 @@ export function placeTrain(piece: TrackPlacement): TrainPlacement {
   };
 }
 
-export function getTrainPoint(train: TrainPlacement, pieces: TrackPlacement[]): Point3 {
+function trainPiece(train: TrainPlacement, pieces: TrackPlacement[]) {
+  if (!Number.isFinite(train.progress) || !Number.isInteger(train.pathIndex)) return;
   const piece = pieces.find(({ id }) => id === train.pieceId);
-  if (!piece) return point(0, 0, 0);
-  const paths = getWorldPaths(piece);
-  return pointAlongPath(paths[train.pathIndex] ?? paths[0], train.progress);
+  if (piece && getDefinition(piece.kind).paths[train.pathIndex]) return piece;
 }
 
-export function getTrainPose(
-  train: TrainPlacement,
-  pieces: TrackPlacement[],
-): Point3 & { heading: number } {
-  const piece = pieces.find(({ id }) => id === train.pieceId);
-  if (!piece) return { ...point(0, 0, 0), heading: 0 };
-  const paths = getWorldPaths(piece);
-  const path = paths[train.pathIndex] ?? paths[0];
+export function hasTrainPath(train: TrainPlacement, pieces: TrackPlacement[]): boolean {
+  return Boolean(trainPiece(train, pieces));
+}
+
+export function getTrainPoint(train: TrainPlacement, pieces: TrackPlacement[]): Point3 | undefined {
+  const piece = trainPiece(train, pieces);
+  if (piece) return pointAlongPath(getWorldPaths(piece)[train.pathIndex], train.progress);
+}
+
+export function getTrainPose(train: TrainPlacement, pieces: TrackPlacement[]) {
+  const piece = trainPiece(train, pieces);
+  if (!piece) return;
+  const path = getWorldPaths(piece)[train.pathIndex];
   const before = pointAlongPath(path, Math.max(0, train.progress - 0.04));
   const after = pointAlongPath(path, Math.min(1, train.progress + 0.04));
   const heading = normaliseAngle(
@@ -482,9 +486,10 @@ export function getTrainPose(
 export function getRideCameraPose(
   train: TrainPlacement,
   pieces: TrackPlacement[],
-): { position: Point3; target: Point3 } {
+) {
   const pose = getTrainPose(train, pieces);
   const ahead = getTrainPoseAtOffset(train, pieces, 10);
+  if (!pose || !ahead) return;
   const angle = radians(pose.heading);
   const distanceAhead = distance(pose, ahead);
   const direction =
@@ -509,30 +514,43 @@ export function getRideCameraPose(
   };
 }
 
-export function getTrainPoseAtOffset(
+export function getTrainPoseAtOffset(train: TrainPlacement, pieces: TrackPlacement[], offset: number) {
+  return getTrainPose(advanceTrain(train, pieces, offset), pieces);
+}
+
+// Throttle 3 retains the old rate of 0.08 long straights (216 mm) per 0.3 seconds.
+export function trainSpeedMmPerSecond(throttle: number): number {
+  return [0, 14.4, 28.8, 57.6, 115.2, 230.4][throttle] ?? 0;
+}
+
+/** Travel signed millimetres relative to the engine's facing, preserving normalized progress. */
+export function advanceTrain(
   train: TrainPlacement,
   pieces: TrackPlacement[],
   offset: number,
-): Point3 & { heading: number } {
-  let current = { ...train };
+): TrainPlacement {
+  if (!Number.isFinite(offset)) return train;
+  let current = { ...train, progress: Math.min(1, Math.max(0, train.progress)) };
   let remaining = Math.abs(offset);
   const travelPolarity = offset < 0 ? -1 : 1;
 
-  for (let hop = 0; hop < 8 && remaining > 0; hop += 1) {
-    const piece = pieces.find(({ id }) => id === current.pieceId);
+  while (remaining > 0) {
+    const piece = trainPiece(current, pieces);
     if (!piece) break;
-    const path = getWorldPaths(piece)[current.pathIndex] ?? getWorldPaths(piece)[0];
+    const path = getWorldPaths(piece)[current.pathIndex];
     const length = path
       .slice(1)
       .reduce((sum, pathPoint, index) => sum + distance(path[index], pathPoint), 0);
+    if (!(length > 0)) break;
     const pathDirection = current.direction * travelPolarity;
     const available = (pathDirection === 1 ? 1 - current.progress : current.progress) * length;
 
     if (remaining <= available) {
-      current.progress += (pathDirection * remaining) / length;
-      return getTrainPose(current, pieces);
+      current.progress = Math.max(0, Math.min(1, current.progress + pathDirection * remaining / length));
+      break;
     }
 
+    if (available > 0 && remaining - available === remaining) break;
     remaining -= available;
     const leavingAtEnd = pathDirection === 1;
     const connection = findPathConnection(piece, leavingAtEnd ? path.at(-1)! : path[0], pieces);
@@ -549,7 +567,7 @@ export function getTrainPoseAtOffset(
     };
   }
 
-  return getTrainPose(current, pieces);
+  return current;
 }
 
 function matchingPath(
@@ -595,38 +613,6 @@ function findPathConnection(piece: TrackPlacement, endpoint: Point3, pieces: Tra
         match: { pathIndex: number; direction: 1 | -1 };
       }
     | undefined;
-}
-
-export function advanceTrain(
-  train: TrainPlacement,
-  pieces: TrackPlacement[],
-  amount = 0.2,
-): TrainPlacement {
-  let current = { ...train, progress: train.progress + amount * train.direction };
-
-  for (let hop = 0; hop < 8 && (current.progress < 0 || current.progress > 1); hop += 1) {
-    const piece = pieces.find(({ id }) => id === current.pieceId);
-    if (!piece) return train;
-    const path = getWorldPaths(piece)[current.pathIndex] ?? getWorldPaths(piece)[0];
-    const leavingAtEnd = current.progress > 1;
-    const endpoint = leavingAtEnd ? path.at(-1)! : path[0];
-    const overflow = leavingAtEnd ? current.progress - 1 : -current.progress;
-    const connection = findPathConnection(piece, endpoint, pieces);
-    if (!connection) return { ...current, progress: leavingAtEnd ? 1 : 0 };
-
-    current = {
-      ...current,
-      pieceId: connection.piece.id,
-      pathIndex: connection.match.pathIndex,
-      direction: connection.match.direction,
-      progress:
-        connection.match.direction === 1
-          ? Number(overflow.toFixed(6))
-          : Number((1 - overflow).toFixed(6)),
-    };
-  }
-
-  return { ...current, progress: Math.min(1, Math.max(0, current.progress)) };
 }
 
 export function getTrainFailure(

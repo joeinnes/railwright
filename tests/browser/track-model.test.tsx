@@ -359,10 +359,11 @@ describe("track planner model", () => {
     const fixed = straight();
     const joined = straight({ id: "joined", x: 216 });
     const train = { ...placeTrain(fixed), progress: 0.9 };
-    const advanced = advanceTrain(train, [fixed, joined], 0.2);
+    const advanced = advanceTrain(train, [fixed, joined], 43.2);
 
-    expect(advanced).toMatchObject({ pieceId: "joined", progress: 0.1, direction: 1 });
-    expect(getTrainPoint(advanced, [fixed, joined]).x).toBeCloseTo(129.6);
+    expect(advanced).toMatchObject({ pieceId: "joined", direction: 1 });
+    expect(advanced.progress).toBeCloseTo(0.1);
+    expect(getTrainPoint(advanced, [fixed, joined])!.x).toBeCloseTo(129.6);
   });
 
   it("derails trains that take curves above their safe speed", () => {
@@ -385,7 +386,7 @@ describe("track planner model", () => {
     const joined = placeAtOpenEnd("straight-long", [fixed], fixed.id);
     const train = { ...placeTrain(fixed), progress: 0.9 };
 
-    expect(advanceTrain(train, [fixed, joined], 0.2).pieceId).toBe(joined.id);
+    expect(advanceTrain(train, [fixed, joined], 43.2).pieceId).toBe(joined.id);
   });
 
   it("lets a train trail through a switch set against it", () => {
@@ -393,11 +394,12 @@ describe("track planner model", () => {
     const branch = placeAtOpenEnd("straight-long", [junction], junction.id);
     const train = { ...placeTrain(branch), progress: 0.05, direction: -1 as const };
 
-    expect(advanceTrain(train, [junction, branch], 0.1)).toMatchObject({
+    // The first 10.8 mm reach the joint. The rest follow the 45° branch.
+    expect(advanceTrain(train, [junction, branch], 21.6)).toMatchObject({
       pieceId: junction.id,
       pathIndex: 1,
       direction: -1,
-      progress: 0.95,
+      progress: expect.closeTo(1 - 10.8 / (216 * Math.PI / 4), 4),
     });
   });
 
@@ -422,8 +424,8 @@ describe("track planner model", () => {
   it("follows the rail grade in the ride-along camera", () => {
     const ascending = { ...straight(), kind: "ascending" as const, z: 72 };
     const train = { ...placeTrain(ascending), progress: 0.2 };
-    const elevated = getRideCameraPose(train, [ascending]);
-    const ground = getRideCameraPose(train, [{ ...ascending, z: 0 }]);
+    const elevated = getRideCameraPose(train, [ascending])!;
+    const ground = getRideCameraPose(train, [{ ...ascending, z: 0 }])!;
 
     expect(elevated.target.z).toBeGreaterThan(elevated.position.z);
     expect(elevated.target.z - elevated.position.z).toBeCloseTo(
@@ -435,7 +437,7 @@ describe("track planner model", () => {
     const curve = { ...straight(), kind: "curve-short" as const };
     const headings = Array.from(
       { length: 101 },
-      (_, index) => getTrainPose({ ...placeTrain(curve), progress: index / 100 }, [curve]).heading,
+      (_, index) => getTrainPose({ ...placeTrain(curve), progress: index / 100 }, [curve])!.heading,
     );
     const largestStep = Math.max(
       ...headings.slice(1).map((heading, index) => {
@@ -450,8 +452,8 @@ describe("track planner model", () => {
   it("articulates a carriage behind its locomotive on a bend", () => {
     const curve = { ...straight(), kind: "curve-short" as const };
     const train = { ...placeTrain(curve), progress: 0.75 };
-    const locomotive = getTrainPose(train, [curve]);
-    const carriage = getTrainPoseAtOffset(train, [curve], -42);
+    const locomotive = getTrainPose(train, [curve])!;
+    const carriage = getTrainPoseAtOffset(train, [curve], -42)!;
 
     expect(Math.abs(locomotive.heading - carriage.heading)).toBeGreaterThan(10);
     expect(Math.hypot(locomotive.x - carriage.x, locomotive.y - carriage.y)).toBeCloseTo(41.7, 0);

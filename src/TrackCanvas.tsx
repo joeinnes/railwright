@@ -134,6 +134,7 @@ type TrackCanvasProps = {
   selectedId?: string;
   onSelect(id?: string): void;
   onMove(placement: TrackPlacement): void;
+  onPathMissing?(missing: boolean): void;
   onTrainMove(train: TrainPlacement): void;
   onTrainFailure(train: TrainPlacement): void;
   onPaint(gridX: number, gridY: number, material: TerrainMaterial): void;
@@ -372,6 +373,7 @@ function drawTrain(
   mine: boolean,
 ): void {
   const pose = getTrainPose(train, pieces);
+  if (!pose) return;
   const projected = projectPoint({ ...pose, z: pose.z + 10 }, view);
   context.save();
   context.translate(projected.x, projected.y);
@@ -477,6 +479,7 @@ function drawRideScene(
   train: TrainPlacement,
 ): void {
   const camera = getTrainPose(train, pieces);
+  if (!camera) return;
   const horizon = size.height * 0.46;
   context.fillStyle = "#b9d8e6";
   context.fillRect(0, 0, size.width, horizon);
@@ -566,6 +569,7 @@ export function TrackCanvas({
   onSelect,
   onMove,
   onTrainMove,
+  onPathMissing,
   onTrainFailure,
   onPaint,
   onPlaceAsset,
@@ -605,8 +609,9 @@ export function TrackCanvas({
   }, []);
 
   const focusOnTrain = (train: TrainPlacement): void => {
-    derailmentFocused.current = true;
     const pose = getTrainPose(train, pieces);
+    if (!pose) return;
+    derailmentFocused.current = true;
     setView((current) => {
       const focused = { ...current, zoom: Math.max(1.25, current.zoom) };
       const projected = projectPoint(pose, focused);
@@ -794,6 +799,7 @@ export function TrackCanvas({
           trainSpeed={trainSpeed}
           trainFailure={trainFailure}
           onTrainMove={onTrainMove}
+          onPathMissing={onPathMissing}
           onTrainFailure={(train) => {
             focusOnTrain(train);
             onTrainFailure(train);

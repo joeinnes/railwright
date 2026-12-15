@@ -1,5 +1,4 @@
 import {
-  getDefinition,
   getTrainPose,
   getTrainPoseAtOffset,
   type Point3,
@@ -48,19 +47,13 @@ export function getTrainConflicts(
   pieces: TrackPlacement[],
 ): [string, string][] {
   if (trains.length < 2) return [];
-  const active = trains.filter((train) => {
-    if (train.derailed || !Number.isFinite(train.progress)) return false;
-    const piece = pieces.find(({ id }) => id === train.pieceId);
-    return piece && getDefinition(piece.kind).paths[train.pathIndex];
+  const footprints = trains.flatMap((train) => {
+    if (train.derailed) return [];
+    const engine = getTrainPose(train, pieces);
+    if (!engine) return [];
+    const coach = getTrainPoseAtOffset(train, pieces, COACH_OFFSET);
+    return coach ? [{ id: train.id, bodies: [body(engine, 20), body(coach, 18)] }] : [];
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-  const footprints = active.map((train) => ({
-    id: train.id,
-    bodies: [
-      body(getTrainPose(train, pieces), 20),
-      body(getTrainPoseAtOffset(train, pieces, COACH_OFFSET), 18),
-    ],
-  }));
 
   const conflicts: [string, string][] = [];
   for (const [i, a] of footprints.entries()) {

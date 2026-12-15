@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { createContext, useContext, useEffect, useMemo, useRef, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import {
   Box3,
   Color,
@@ -20,6 +20,8 @@ import {
   getTrackSupportPosts,
   getTrainFailure,
   advanceTrain,
+  hasTrainPath,
+  trainSpeedMmPerSecond,
   getTrainPose,
   getTrainPoseAtOffset,
   getWorldPaths,
@@ -44,6 +46,7 @@ type RailwayScene3DProps = {
   runningDirection?: 1 | -1;
   trainSpeed?: number;
   trainFailure?: "derailed";
+  onPathMissing?(missing: boolean): void;
   onTrainMove(train: TrainPlacement): void;
   onTrainFailure?(train: TrainPlacement): void;
   terrain: TerrainCellPlacement[];
@@ -109,8 +112,6 @@ const ASSET_FIT_SIZES: Record<LandscapeAssetKind, number> = {
   stump: 38,
   lighthouse: 132,
 };
-const TRAIN_PROGRESS_PER_SECOND = 0.08 / 0.3;
-const TRAIN_SPEED_FACTORS = [0, 0.25, 0.5, 1, 2, 4];
 const DERAILMENT_DURATION = 2;
 const DERAILMENT_BURST = [
   { position: [-10, 0, 0] as [number, number, number], colour: "#ff9f1c" },
@@ -161,12 +162,30 @@ function useContinuousTrain(
   trainSpeed: number,
   onStop?: (train: TrainPlacement) => void,
   onFailure?: (train: TrainPlacement) => void,
+  onPathMissing?: (missing: boolean) => void,
 ) {
   const visualTrain = useRef<TrainPlacement | undefined>(undefined);
   const wasRunning = useRef(false);
   const previousRunningDirection = useRef<1 | -1 | undefined>(undefined);
   const failureReported = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (visualTrain.current?.id !== train?.id) {
+      visualTrain.current = undefined;
+      previousRunningDirection.current = undefined;
+      wasRunning.current = false;
+    }
+    // Live progress can be several pieces beyond the saved checkpoint. Never
+    // publish a stop from a deleted segment over a replacement placement.
+    if (visualTrain.current && !hasTrainPath(visualTrain.current, pieces)) {
+      if (runningDirection) {
+        onPathMissing?.(true);
+        return;
+      }
+      visualTrain.current = undefined;
+      wasRunning.current = false;
+      previousRunningDirection.current = undefined;
+    }
+    onPathMissing?.(false);
     const previous = previousRunningDirection.current;
     if (!visualTrain.current && train) visualTrain.current = { ...train };
     if (!runningDirection && wasRunning.current && visualTrain.current) {
@@ -188,9 +207,9 @@ function useContinuousTrain(
       previousRunningDirection.current = runningDirection;
       failureReported.current = false;
     }
-  }, [onStop, runningDirection, train]);
+  }, [onStop, runningDirection, train, pieces, onPathMissing]);
   useFrame((_, delta) => {
-    if (!runningDirection || !visualTrain.current) return;
+    if (!runningDirection || !visualTrain.current || !hasTrainPath(visualTrain.current, pieces)) return;
     if (getTrainFailure(visualTrain.current, pieces, trainSpeed)) {
       if (!failureReported.current) {
         failureReported.current = true;
@@ -201,7 +220,7 @@ function useContinuousTrain(
     visualTrain.current = advanceTrain(
       visualTrain.current,
       pieces,
-      Math.min(delta, 0.05) * TRAIN_PROGRESS_PER_SECOND * (TRAIN_SPEED_FACTORS[trainSpeed] ?? 1),
+      Math.min(delta, 0.05) * trainSpeedMmPerSecond(trainSpeed),
     );
   });
   return visualTrain;
@@ -431,13 +450,17 @@ function SceneCamera({
     set({ camera: viewMode === "ride" ? rideCamera : planCamera });
   }, [planCamera, rideCamera, set, viewMode]);
   useFrame(({ camera }, delta) => {
-    if (visualTrain.current) {
+    if (visualTrain.current && hasTrainPath(visualTrain.current, pieces)) {
       canvas.dataset.visualTrainProgress = String(visualTrain.current.progress);
     } else {
       delete canvas.dataset.visualTrainProgress;
     }
     if (viewMode === "ride" && visualTrain.current) {
       const ridePose = getRideCameraPose(visualTrain.current, pieces);
+      if (!ridePose) {
+        rideInitialised.current = false;
+        return;
+      }
       const targetPosition = rideTargetPosition.current.set(...toScene(ridePose.position));
       const targetLook = rideTargetLook.current.set(...toScene(ridePose.target));
       if (!rideInitialised.current) {
@@ -611,13 +634,25 @@ function AnimatedTrain({
   );
   const renderedTrain = visualTrain ?? stationaryTrain;
   useFrame((_, delta) => {
-    if (!renderedTrain.current || !locomotive.current || !carriage.current) return;
+    if (!locomotive.current || !carriage.current) return;
+    const current = renderedTrain.current;
+    const locomotivePose = current && getTrainPose(current, pieces);
+    const carriagePose = current && getTrainPoseAtOffset(current, pieces, -42);
+    if (!current || !locomotivePose || !carriagePose) {
+      locomotive.current.visible = carriage.current.visible = false;
+      if (burst.current) burst.current.visible = false;
+      initialised.current = false;
+      if (reportRemoteProgress) {
+        delete canvas.dataset.remoteTrainProgress;
+        delete canvas.dataset.remoteTrainDerailed;
+      }
+      return;
+    }
+    locomotive.current.visible = carriage.current.visible = true;
     if (reportRemoteProgress) {
-      canvas.dataset.remoteTrainProgress = String(renderedTrain.current.progress);
+      canvas.dataset.remoteTrainProgress = String(current.progress);
       canvas.dataset.remoteTrainDerailed = String(derailed);
     }
-    const locomotivePose = getTrainPose(renderedTrain.current, pieces);
-    const carriagePose = getTrainPoseAtOffset(renderedTrain.current, pieces, -42);
     if (derailed) {
       const elapsed = Math.min(DERAILMENT_DURATION, (derailmentElapsed.current += delta));
       const settlingProgress = elapsed / DERAILMENT_DURATION;
@@ -785,6 +820,7 @@ function SceneContents(props: RailwayScene3DProps) {
     props.trainSpeed ?? 3,
     props.onTrainMove,
     props.onTrainFailure,
+    props.onPathMissing,
   );
   const night = useContext(FinishContext) === "night";
   const firstRemoteTrainId = props.trains.find(({ id }) => id !== props.myTrain?.id)?.id;
@@ -856,6 +892,11 @@ function SceneContents(props: RailwayScene3DProps) {
 }
 
 export function RailwayScene3D(props: RailwayScene3DProps) {
+  const trains = useMemo(
+    () => props.trains.filter((train) => hasTrainPath(train, props.pieces)),
+    [props.trains, props.pieces],
+  );
+  const myTrain = props.myTrain && hasTrainPath(props.myTrain, props.pieces) ? props.myTrain : undefined;
   return (
     <Canvas
       className="scene-canvas"
@@ -864,7 +905,13 @@ export function RailwayScene3D(props: RailwayScene3DProps) {
       gl={{ antialias: true, outputColorSpace: SRGBColorSpace }}
       aria-label="3D track layout scene"
     >
-      <SceneContents {...props} />
+      <SceneContents
+        {...props}
+        trains={trains}
+        myTrain={myTrain}
+        runningDirection={myTrain && props.runningDirection}
+        viewMode={myTrain ? props.viewMode : "plan"}
+      />
     </Canvas>
   );
 }

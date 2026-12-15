@@ -36,6 +36,7 @@ import {
   mirrorTrackPlacement,
   placeAtOpenEnd,
   placeTrain,
+  hasTrainPath,
   type TrackKind,
   type TrackDefinition,
   type TrackPlacement,
@@ -274,6 +275,11 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const selected = pieces.find(({ id }) => id === selectedId);
   const trains = useMemo(() => trainRows.map(trainPlacementFromRow), [trainRows]);
   const myTrain = trains.find(({ ownerId: trainOwnerId }) => trainOwnerId === ownerId);
+  const [livePathMissing, setLivePathMissing] = useState(false);
+  const trainReady = myTrain && hasTrainPath(myTrain, pieces) && !livePathMissing;
+  useEffect(() => {
+    if (!trainReady) setViewMode("plan");
+  }, [trainReady]);
   const optimisticMotion =
     pendingTrainMotion?.trainId === myTrain?.id ? pendingTrainMotion : undefined;
   const trainSpeed = optimisticMotion?.speed ?? myTrain?.speed ?? 0;
@@ -388,10 +394,11 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     setTrainFailure(undefined);
     const piece = selected ?? pieces[0];
     const placement =
-      rememberedPlacement && pieces.some(({ id }) => id === rememberedPlacement.pieceId)
+      rememberedPlacement && hasTrainPath(rememberedPlacement, pieces)
         ? rememberedPlacement
         : placeTrain(piece);
     derailedTrain.current = undefined;
+    setPendingTrainMotion(undefined);
     if (myTrain) {
       const changes = {
         track_piece_id: placement.pieceId,
@@ -477,7 +484,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const chooseSelectedRoute = (route: number): void => {
     if (!selected) return;
     const placement = { ...selected, route };
-    if (selected.kind !== "turntable" || myTrain?.pieceId !== selected.id) {
+    if (selected.kind !== "turntable" || !trainReady || myTrain?.pieceId !== selected.id) {
       updatePiece(placement);
       return;
     }
@@ -641,6 +648,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               onSelect={setSelectedId}
               onMove={updatePiece}
               onTrainMove={checkpointTrain}
+              onPathMissing={setLivePathMissing}
               onTrainFailure={(train) => {
                 derailedTrain.current = train;
                 checkpointTrain(train, 0, train.runningDirection ?? trainDirection, true);
@@ -738,7 +746,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                 <button
                   type="button"
                   aria-label="Ride along"
-                  disabled={!myTrain}
+                  disabled={!trainReady}
                   onClick={() => {
                     setRidePartsOpen(false);
                     setViewMode("ride");
@@ -747,7 +755,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                   Ride along
                 </button>
               )}
-              {viewMode === "plan" && myTrain && pieces.length > 0 && (
+              {viewMode === "plan" && trainReady && (
                 <PlanTrainControls speed={trainSpeed} onSpeedChange={setTrainMotion} />
               )}
             </div>
@@ -757,7 +765,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                   type="button"
                   className="train-turn-around"
                   aria-label="Turn around"
-                  disabled={!myTrain}
+                  disabled={!trainReady}
                   onClick={() => setTrainMotion(trainSpeed, trainDirection === 1 ? -1 : 1)}
                 >
                   Turn around
@@ -785,7 +793,12 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                 </span>
               </div>
             )}
-            {trainFailure === "derailed" && (
+            {myTrain && !trainReady && (
+              <div className="train-failure" role="status">
+                Train track missing. Restore it or {pieces.length ? "re-place your train" : "add track to re-place your train"}.
+              </div>
+            )}
+            {trainReady && trainFailure === "derailed" && (
               <div className="train-failure" role="alert">
                 💥 Train derailed! Lower the speed or re-place it to try again.
               </div>
