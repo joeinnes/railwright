@@ -26,12 +26,13 @@ export function useRailwayHistory(
     };
   }, [store]);
   const [, refresh] = useReducer((n) => n + 1, 0);
-  const run = (command: Edit | "undo" | "redo", selectCreated = false) => {
+  const run = (command: Edit | "undo" | "redo", selectCreated = false, onSaved?: () => void) => {
     if (!enabled || !store) return;
     void store.run(command).then(
       (id) => {
         if (current.current !== store) return;
         if (selectCreated) select(id);
+        onSaved?.();
         refresh();
       },
       (error) => {

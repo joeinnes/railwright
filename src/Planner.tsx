@@ -476,8 +476,13 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
 
   const chooseSelectedRoute = (route: number): void => {
     if (!selected) return;
-    updatePiece({ ...selected, route });
-    if (selected.kind === "turntable" && myTrain?.pieceId === selected.id) {
+    const placement = { ...selected, route };
+    if (selected.kind !== "turntable" || myTrain?.pieceId !== selected.id) {
+      updatePiece(placement);
+      return;
+    }
+    // Publish the train path only after its turntable route is locally saved.
+    history.run({ mutations: [{ type: "updateTrack", placement }] }, false, () => {
       const wrapped = Math.abs(route - (selected.route ?? 0)) === 3;
       checkpointTrain({
         ...myTrain,
@@ -485,7 +490,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
         progress: wrapped ? 1 - myTrain.progress : myTrain.progress,
         direction: wrapped ? (myTrain.direction === 1 ? -1 : 1) : myTrain.direction,
       });
-    }
+    });
   };
 
   const paintTerrain = (gridX: number, gridY: number, material: TerrainMaterial): void => {
