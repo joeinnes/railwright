@@ -132,3 +132,45 @@ it("keeps another editor’s scenery credit and blocks redo after their track ch
     await server.shutdown();
   }
 });
+
+it("rejects a move arriving between the undo snapshot and commit", async () => {
+  const { server, db, history, layoutId, joinCode } = await setup();
+  try {
+    const user = crypto.randomUUID();
+    const other = server.as({
+      issuer: "https://railwright.test",
+      user_id: "other",
+      account_id: user,
+      claims: {},
+      authMode: "external",
+    });
+    await other
+      .insert(app.layoutAccess, { layoutId, user_id: user, join_code: joinCode })
+      .wait({ tier: "global" });
+    const placement = { kind: "straight-short" as const, x: 0, y: 0, z: 0, rotation: 0 };
+    const id = (await history.run({ mutations: [{ type: "addTrack", placement }] }))!;
+    const tracks = app.trackPieces.where({ id });
+    expect(await other.all(tracks, { tier: "remote" })).toMatchObject([{ x: 0 }]);
+
+    const begin = db.beginSerializableTransaction.bind(db);
+    db.beginSerializableTransaction = () => {
+      const tx = begin();
+      const read = tx.all.bind(tx);
+      let count = 0;
+      tx.all = async (...args) => {
+        const rows = await read(...args);
+        if (++count === 2) {
+          await other.update(app.trackPieces, id, { x: 432 }).wait({ tier: "global" });
+        }
+        return rows;
+      };
+      return tx;
+    };
+    await expect(history.run("undo")).rejects.toThrow(EditConflict);
+    expect(history.canUndo).toBe(true);
+    expect(history.canRedo).toBe(false);
+    expect(await other.all(tracks, { tier: "remote" })).toMatchObject([{ x: 432 }]);
+  } finally {
+    await server.shutdown();
+  }
+});

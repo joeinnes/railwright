@@ -21,7 +21,9 @@ After placing a train, use **Start**, **Stop** and **Speed** in plan view. **Rid
 
 Use **Undo** (Ctrl/⌘ Z) and **Redo** (Ctrl/⌘ Shift Z) for manual track, scenery and terrain edits. The village loop counts as one edit and each painted cell counts separately. The history holds up to 100 edits and resets when you switch layouts or reload. Train motion and AI edits are outside this history.
 
-Before replaying an edit, Railwright checks the affected records against the latest locally available data. A conflicting edit blocks replay. Changes that have yet to sync can still race with undo.
+Undo and redo require a connection. Railwright checks the affected records and asks the server to validate the transaction. A conflict leaves the history entry in place. If the server does not respond within eight seconds before submission, the request stops without writing.
+
+Ordinary manual edits work offline. While undo or redo is waiting for confirmation, manual edits are paused. Any new clicks during that wait are refused and won’t run later. If the connection drops after submission, reconnect and wait for the outcome before editing again.
 
 ## Cloudflare
 

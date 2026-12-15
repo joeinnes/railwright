@@ -11,6 +11,7 @@ import {
 } from "./track-model.js";
 
 type RailwayDb = JazzClient["db"];
+type RailwayTransaction = ReturnType<RailwayDb["beginTransaction" | "beginSerializableTransaction"]>;
 
 export type RailwayMutation =
   | { type: "addTrack"; placement: Omit<TrackPlacement, "id"> }
@@ -95,7 +96,7 @@ export async function applyRailwayMutations({
   hasTerrainWrite = false,
 }: {
   hasTerrainWrite?: boolean;
-  transaction?: ReturnType<RailwayDb["beginTransaction"]>;
+  transaction?: RailwayTransaction;
   db: RailwayDb;
   layoutId: string;
   joinCode: string;
@@ -105,7 +106,7 @@ export async function applyRailwayMutations({
   mutations: RailwayMutation[];
 }) {
   // A tidy or unchanged edit may have no writes. Jazz rejects empty commits.
-  let tx: ReturnType<typeof db.beginTransaction> | undefined;
+  let tx: RailwayTransaction | undefined;
   const transaction = () => (tx ??= supplied ?? db.beginTransaction());
   const nextPieces = [...pieces];
   const nextAssets = [...assets];

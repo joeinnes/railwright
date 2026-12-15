@@ -1135,6 +1135,15 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
             </section>
           </aside>
         </section>
+        {history.pending && (
+          <div
+            className="save-error"
+            role="status"
+            style={{ top: "auto", bottom: 16, pointerEvents: "none" }}
+          >
+            Waiting for the server to confirm undo or redo. Manual edits are paused.
+          </div>
+        )}
         {Boolean(error) && (
           <div className="save-error" role="alert">
             {error instanceof EditConflict

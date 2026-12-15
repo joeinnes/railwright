@@ -1,3 +1,4 @@
+import { PersistedWriteRejectedError } from "jazz-tools";
 import type { JazzClient } from "jazz-tools/react";
 import {
   app,
@@ -24,8 +25,8 @@ type Expected = {
 type Entry = Edit & { expected: Expected };
 
 export class EditConflict extends Error {
-  constructor() {
-    super("This edit conflicts with a newer change. The layout was left unchanged.");
+  constructor(message = "This edit conflicts with a newer change. The layout was left unchanged.") {
+    super(message);
   }
 }
 
@@ -50,12 +51,41 @@ function asAsset(row: LandscapeAssetRow): LandscapeAssetPlacement {
   };
 }
 
+// Only time out reads. After submission a timeout cannot cancel a Jazz write,
+// so keep the history entry pending until the authority reports its outcome.
+async function readForReplay<T>(rows: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      rows,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new EditConflict(
+                "Couldn’t verify the layout. Nothing was submitted. Reconnect and try again.",
+              ),
+            ),
+          8000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Build the opposite operation from the rows read in this transaction. Only the
 // edited IDs enter history. Rail occupancy is derived afresh on every replay.
 async function execute(context: Context, edit: Edit | Entry) {
   const { db, layoutId, joinCode, actorId } = context;
-  const tx = db.beginTransaction();
-  const local = { tier: "local-first" as const };
+  const replay = "expected" in edit;
+  if (replay && db.getSyncStatus().link.state === "offline") {
+    throw new EditConflict("Undo and redo need a connection. Reconnect and try again.");
+  }
+  const tx = replay ? db.beginSerializableTransaction() : db.beginTransaction();
+  const durability = replay ? { tier: "global" as const } : { tier: "local" as const };
+  const read = replay ? { tier: "remote" as const } : { tier: "local-first" as const };
   const expected: Expected = { tracks: new Map(), assets: new Map() };
   const inverse: Entry = { mutations: [], expected };
   let delegated = false;
@@ -63,11 +93,12 @@ async function execute(context: Context, edit: Edit | Entry) {
     const { paint, placeTrack } = edit;
     const needsScene = placeTrack || edit.mutations.length;
     const terrainId = paint && getLandscapeCellId(layoutId, paint.gridX, paint.gridY);
-    const [tracks, cells, terrain] = await Promise.all([
-      needsScene ? tx.all(app.trackPieces.where({ layoutId }), local) : [],
-      needsScene ? tx.all(app.landscapeAssets.where({ layoutId }), local) : [],
-      terrainId ? tx.one(app.terrainCells.where({ id: terrainId }), local) : null,
+    const rows = Promise.all([
+      needsScene ? tx.all(app.trackPieces.where({ layoutId }), read) : [],
+      needsScene ? tx.all(app.landscapeAssets.where({ layoutId }), read) : [],
+      terrainId ? tx.one(app.terrainCells.where({ id: terrainId }), read) : null,
     ]);
+    const [tracks, cells, terrain] = await (replay ? readForReplay(rows) : rows);
     const byTrack = new Map(tracks.map((row) => [row.id, row]));
     const byCell = new Map(cells.map((row) => [row.id, row]));
     if ("expected" in edit) {
@@ -128,7 +159,7 @@ async function execute(context: Context, edit: Edit | Entry) {
     if (!changes.length) {
       const committed = tx.commit();
       delegated = true;
-      await committed.wait({ tier: "local" });
+      await committed.wait(durability);
       return { inverse, createdTrackIds: [] };
     }
     delegated = true;
@@ -140,7 +171,7 @@ async function execute(context: Context, edit: Edit | Entry) {
       assets,
       mutations: changes,
     });
-    await result.committed?.wait({ tier: "local" });
+    await result.committed?.wait(durability);
     let created = 0;
     for (const m of changes) {
       if (m.type === "upsertAsset" || m.type === "removeAsset") {
@@ -206,6 +237,13 @@ async function execute(context: Context, edit: Edit | Entry) {
     return { inverse, createdTrackIds: result.createdTrackIds };
   } catch (error) {
     if (!delegated) await tx.rollback();
+    if (
+      replay &&
+      error instanceof PersistedWriteRejectedError &&
+      error.code === "transaction_conflict"
+    ) {
+      throw new EditConflict();
+    }
     throw error;
   }
 }
@@ -213,17 +251,31 @@ async function execute(context: Context, edit: Edit | Entry) {
 export class RailwayHistory {
   private undoStack: Entry[] = [];
   private redoStack: Entry[] = [];
+  private replaying = false;
   private pending = Promise.resolve();
   constructor(private context: Context) {}
+  get isReplaying() {
+    return this.replaying;
+  }
   get canUndo() {
-    return !!this.undoStack.length;
+    return !this.replaying && !!this.undoStack.length;
   }
   get canRedo() {
-    return !!this.redoStack.length;
+    return !this.replaying && !!this.redoStack.length;
   }
 
   // Serialize brush events and keyboard commands, including local persistence.
   run(action: Edit | "undo" | "redo") {
+    // Refuse commands immediately instead of replaying stale clicks on reconnect.
+    if (this.replaying) {
+      return Promise.reject(
+        new EditConflict(
+          "This change wasn’t applied. Wait for undo or redo to finish, then try again.",
+        ),
+      );
+    }
+    const replay = typeof action === "string";
+    if (replay) this.replaying = true;
     const task = this.pending.then(async () => {
       const source = action === "undo" ? this.undoStack : this.redoStack;
       const destination = action === "undo" ? this.redoStack : this.undoStack;
@@ -237,10 +289,10 @@ export class RailwayHistory {
       if (destination.length > 100) destination.shift();
       return result.createdTrackIds[0];
     });
-    this.pending = task.then(
-      () => {},
-      () => {},
-    );
+    const finish = () => {
+      if (replay) this.replaying = false;
+    };
+    this.pending = task.then(finish, finish);
     return task;
   }
 }

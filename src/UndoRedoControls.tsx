@@ -28,7 +28,9 @@ export function useRailwayHistory(
   const [, refresh] = useReducer((n) => n + 1, 0);
   const run = (command: Edit | "undo" | "redo", selectCreated = false, onSaved?: () => void) => {
     if (!enabled || !store) return;
-    void store.run(command).then(
+    const task = store.run(command);
+    if (typeof command === "string") refresh();
+    void task.then(
       (id) => {
         if (current.current !== store) return;
         if (selectCreated) select(id);
@@ -36,7 +38,9 @@ export function useRailwayHistory(
         refresh();
       },
       (error) => {
-        if (current.current === store) reportError(error);
+        if (current.current !== store) return;
+        refresh();
+        reportError(error);
       },
     );
   };
@@ -70,7 +74,7 @@ export function useRailwayHistory(
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   });
-  return { run, undo, redo, canUndo, canRedo };
+  return { run, undo, redo, canUndo, canRedo, pending: store?.isReplaying };
 }
 
 export function UndoRedoControls({
