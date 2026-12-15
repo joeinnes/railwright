@@ -1,5 +1,7 @@
 # Railwright
 
+<img align="right" width="235" alt="The Railwright wooden set and track picker on mobile" src="docs/mobile.jpg" />
+
 A local-first wooden railway planner built with Jazz and React.
 
 It supports shared layouts, snapping and reversible slopes, selectable switch routes, independent user-owned trains, a ride-along camera, an unbounded planning grid, painted terrain and placeable scenery.

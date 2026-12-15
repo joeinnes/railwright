@@ -38,6 +38,7 @@ export type LocalFirstDbConfigOverrides = Partial<JazzClientConfig>;
 export function railwayDbConfig(overrides: LocalFirstDbConfigOverrides = {}): LocalFirstDbConfig {
   return {
     client: () => import("jazz-tools/local-first"),
+    localFirst: "now",
     env: "wooden-train-track-v2",
     serverUrl: "/jazz",
     ...overrides,
