@@ -11,6 +11,7 @@ import {
 } from "./TrackCanvas.js";
 import { finishes, picture, type Finish } from "./workshop.js";
 import { FinishContext, SceneryModelPreview } from "./RailwayScene3D.js";
+import { LayoutManager, LayoutNavigation } from "./LayoutManagement.js";
 import { RailwayAiCollaborator } from "./RailwayAi.js";
 import { RailwayWebMcp } from "./RailwayWebMcp.js";
 import { applyRailwayMutations, type RailwayMutation } from "./railway-mutations.js";
@@ -217,7 +218,6 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     presentMembers,
   } = railwayLayouts;
   const [selectedId, setSelectedId] = useState<string>();
-  const [newLayoutName, setNewLayoutName] = useState("");
   const [layoutManagerOpen, setLayoutManagerOpen] = useState(false);
   const [localAiId, setLocalAiId] = useState<string>();
   const [mode, setMode] = useState<"track" | "landscape">("track");
@@ -293,13 +293,9 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const inspectedAssetRow = assets.find(({ id }) => id === inspectedAsset?.assetId);
   const inspectedMember = memberRows.find(({ user_id }) => user_id === inspectedAssetRow?.ownerId);
 
-  const createLayout = (event: FormEvent): void => {
-    event.preventDefault();
-    const name = newLayoutName.trim();
-    if (!name || !ownerId) return;
-    railwayLayouts.createLayout(name);
+  const selectLayout = (layoutId: string): void => {
+    setActiveLayoutId(layoutId);
     setSelectedId(undefined);
-    setNewLayoutName("");
   };
 
   const updateProfile = (event: FormEvent<HTMLFormElement>): void => {
@@ -308,13 +304,6 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     const displayName = String(new FormData(event.currentTarget).get("displayName") ?? "").trim();
     if (!displayName || displayName === currentMember.display_name) return;
     railwayLayouts.updateProfile(displayName);
-  };
-
-  const renameLayout = (event: FormEvent<HTMLFormElement>, layoutId: string): void => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-    if (!name) return;
-    railwayLayouts.renameLayout(layoutId, name);
   };
 
   const deleteLayout = (layoutId: string): void => {
@@ -590,142 +579,40 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
             </div>
           </div>
 
-          <div className="layout-navigation">
-            <nav className="layout-tabs" aria-label="Layouts">
-              {layouts.map((layout, index) => (
-                <button
-                  key={layout.id}
-                  type="button"
-                  data-testid="layout-tab"
-                  data-layout-id={layout.id}
-                  data-join-code={layout.join_code}
-                  className={layout.id === activeLayoutId ? "active" : ""}
-                  onClick={() => {
-                    setActiveLayoutId(layout.id);
-                    setSelectedId(undefined);
-                  }}
-                >
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  {layout.name}
-                </button>
-              ))}
-            </nav>
-            <button
-              className="manage-layouts"
-              type="button"
-              aria-label="Manage layouts"
-              onClick={() => setLayoutManagerOpen(true)}
-            >
-              Manage
-            </button>
-            <button
-              type="button"
-              className="share-shortcut"
-              onClick={() => {
-                document.querySelector("#sharing")?.scrollIntoView({ block: "nearest" });
-                document.getElementById("layout-invite-link")?.focus();
-              }}
-            >
-              Share
-            </button>
-          </div>
-          <form className="new-layout" onSubmit={createLayout}>
-            <label htmlFor="new-layout-name">New layout</label>
-            <div>
-              <input
-                id="new-layout-name"
-                aria-label="New layout name"
-                value={newLayoutName}
-                onChange={(event) => setNewLayoutName(event.target.value)}
-                placeholder="Kitchen table"
-              />
-              <button type="submit" disabled={!newLayoutName.trim()}>
-                Create
-              </button>
-            </div>
-          </form>
+          <LayoutNavigation
+            layouts={layouts}
+            activeLayoutId={activeLayoutId}
+            ownerId={ownerId}
+            onSelect={selectLayout}
+            onManage={() => setLayoutManagerOpen(true)}
+            onCreate={(name) => {
+              railwayLayouts.createLayout(name);
+              setSelectedId(undefined);
+            }}
+          />
         </header>
 
         {layoutManagerOpen && (
-          <div className="layout-manager-backdrop">
-            <section
-              className="layout-manager"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="layout-manager-title"
-              data-testid="layout-manager"
-            >
-              <header>
-                <div>
-                  <p>Railway plans</p>
-                  <h2 id="layout-manager-title">Manage layouts</h2>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close layout manager"
-                  onClick={() => {
-                    setLayoutManagerOpen(false);
-                    setConfirmDeleteId(undefined);
-                  }}
-                >
-                  Close
-                </button>
-              </header>
-              <div className="layout-manager-list">
-                {layouts.map((layout, index) => {
-                  const owned = layout.owner_id === ownerId;
-                  const confirmingDelete = confirmDeleteId === layout.id;
-                  return (
-                    <article
-                      key={layout.id}
-                      className={layout.id === activeLayoutId ? "active" : ""}
-                    >
-                      <button
-                        className="layout-manager-switch"
-                        type="button"
-                        onClick={() => {
-                          setActiveLayoutId(layout.id);
-                          setSelectedId(undefined);
-                        }}
-                      >
-                        <span>{String(index + 1).padStart(2, "0")}</span>
-                        <strong>{layout.name}</strong>
-                        <small>
-                          {layout.id === activeLayoutId ? "Current" : owned ? "Mine" : "Shared"}
-                        </small>
-                      </button>
-                      <form onSubmit={(event) => renameLayout(event, layout.id)}>
-                        <input
-                          name="name"
-                          aria-label={`Rename ${layout.name}`}
-                          defaultValue={layout.name}
-                          disabled={!owned}
-                        />
-                        <button type="submit" disabled={!owned}>
-                          Save
-                        </button>
-                      </form>
-                      <button
-                        className={confirmingDelete ? "confirm-delete" : "delete-layout"}
-                        type="button"
-                        aria-label={`${confirmingDelete ? "Confirm delete" : "Delete"} ${layout.name}`}
-                        disabled={!owned || layouts.length === 1}
-                        onClick={() => deleteLayout(layout.id)}
-                      >
-                        {confirmingDelete ? "Delete now" : "Delete"}
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
+          <LayoutManager
+            layouts={layouts}
+            activeLayoutId={activeLayoutId}
+            ownerId={ownerId}
+            onSelect={selectLayout}
+            confirmDeleteId={confirmDeleteId}
+            onClose={() => {
+              setLayoutManagerOpen(false);
+              setConfirmDeleteId(undefined);
+            }}
+            onRename={railwayLayouts.renameLayout}
+            onDelete={deleteLayout}
+          />
         )}
 
         <section className="workspace">
           <div className="canvas-region">
             <TrackCanvas
               key={activeLayoutId}
+              deferScene={!activeLayoutId}
               onStart={
                 sceneReady &&
                 activeLayout?.join_code &&

@@ -117,6 +117,8 @@ export type LandscapeTool =
   | { type: "erase" };
 
 type TrackCanvasProps = {
+  // The unkeyed placeholder is replaced as soon as Jazz selects the first layout.
+  deferScene?: boolean;
   onStart?: () => void;
   pieces: TrackPlacement[];
   trains: TrainPlacement[];
@@ -547,6 +549,7 @@ function drawRideScene(
 }
 
 export function TrackCanvas({
+  deferScene,
   onStart,
   pieces,
   trains,
@@ -782,25 +785,27 @@ export function TrackCanvas({
 
   return (
     <div className="canvas-shell">
-      <RailwayScene3D
-        pieces={visiblePieces}
-        trains={trains}
-        myTrain={myTrain}
-        runningDirection={runningDirection}
-        trainSpeed={trainSpeed}
-        trainFailure={trainFailure}
-        onTrainMove={onTrainMove}
-        onTrainFailure={(train) => {
-          focusOnTrain(train);
-          onTrainFailure(train);
-        }}
-        terrain={terrain}
-        assets={assets}
-        selectedId={selectedId}
-        mode={mode}
-        view={view}
-        viewMode={viewMode}
-      />
+      {!deferScene && (
+        <RailwayScene3D
+          pieces={visiblePieces}
+          trains={trains}
+          myTrain={myTrain}
+          runningDirection={runningDirection}
+          trainSpeed={trainSpeed}
+          trainFailure={trainFailure}
+          onTrainMove={onTrainMove}
+          onTrainFailure={(train) => {
+            focusOnTrain(train);
+            onTrainFailure(train);
+          }}
+          terrain={terrain}
+          assets={assets}
+          selectedId={selectedId}
+          mode={mode}
+          view={view}
+          viewMode={viewMode}
+        />
+      )}
       {/* ponytail: keep the proven hit-testing layer until 3D picking is needed. */}
       <canvas
         ref={canvasRef}
@@ -823,7 +828,7 @@ export function TrackCanvas({
         mode === "track" &&
         viewMode === "plan" && (
           <div className="empty-canvas">
-            <img alt="" src={picture("welcome", finish)} draggable={false} />
+            <img alt="" src={deferScene ? undefined : picture("welcome", finish)} draggable={false} />
             <span>Your first railway</span>
             <p>Start with a village loop or pick a piece from the parts box.</p>
             <button
