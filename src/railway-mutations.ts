@@ -98,7 +98,9 @@ export async function applyRailwayMutations({
   assets: LandscapeAssetPlacement[];
   mutations: RailwayMutation[];
 }) {
-  const tx = db.beginTransaction();
+  // A tidy or unchanged edit may have no writes. Jazz rejects empty commits.
+  let tx: ReturnType<typeof db.beginTransaction> | undefined;
+  const transaction = () => (tx ??= db.beginTransaction());
   const nextPieces = [...pieces];
   const nextAssets = [...assets];
   const createdTrackIds: string[] = [];
@@ -106,7 +108,7 @@ export async function applyRailwayMutations({
     for (const mutation of mutations) {
       if (mutation.type === "addTrack") {
         const placement = mutation.placement;
-        const created = tx.insert(app.trackPieces, {
+        const created = transaction().insert(app.trackPieces, {
           layoutId,
           join_code: joinCode,
           kind: placement.kind,
@@ -135,13 +137,13 @@ export async function applyRailwayMutations({
         if (!!previous.flipped !== !!placement.flipped) changes.flipped = placement.flipped ?? false;
         const route = encodePieceOptions(placement);
         if (encodePieceOptions(previous) !== route) changes.route = route;
-        if (Object.keys(changes).length) tx.update(app.trackPieces, placement.id, changes);
+        if (Object.keys(changes).length) transaction().update(app.trackPieces, placement.id, changes);
         nextPieces[index] = placement;
       } else if (mutation.type === "removeTrack") {
         const index = nextPieces.findIndex(({ id }) => id === mutation.id);
         if (index < 0) throw new Error("Track no longer exists");
         nextPieces.splice(index, 1);
-        tx.delete(app.trackPieces, mutation.id);
+        transaction().delete(app.trackPieces, mutation.id);
       } else if (mutation.type === "upsertAsset") {
         const id = getLandscapeCellId(layoutId, mutation.gridX, mutation.gridY);
         const placement = {
@@ -189,7 +191,7 @@ export async function applyRailwayMutations({
       };
       const id = getLandscapeCellId(layoutId, next.gridX, next.gridY);
       const asset = next.railCount === 0 ? next.asset : undefined;
-      tx.upsert(app.landscapeAssets, id, {
+      transaction().upsert(app.landscapeAssets, id, {
         layoutId,
         join_code: joinCode,
         kind: asset?.kind ?? (next.railCount > 0 ? "rail-occupied" : "empty"),
@@ -200,11 +202,11 @@ export async function applyRailwayMutations({
       });
     }
 
-    const committed = await tx.commit();
+    const committed = await tx?.commit();
     return { committed, pieces: nextPieces, assets: nextAssets, createdTrackIds };
   } catch (error) {
     try {
-      await tx.rollback();
+      await tx?.rollback();
     } catch (rollbackError) {
       throw new AggregateError([error, rollbackError], "Railway mutation rollback failed");
     }

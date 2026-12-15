@@ -170,3 +170,17 @@ it("keeps shared rail markers until the last rail leaves and clears erased scene
   );
   expect(transaction.upsert.mock.calls.every(([, id]) => id !== tree.id)).toBe(true);
 });
+
+it("leaves Jazz untouched when a layout is already tidy", async () => {
+  const beginTransaction = vi.fn();
+  const result = await tidyRailwayLayout({
+    db: { beginTransaction } as unknown as JazzClient["db"],
+    layoutId: "layout",
+    joinCode: "join-code",
+    actorId: "editor",
+    pieces: [{ id: "track", kind: "straight-long", x: 0, y: 0, z: 0, rotation: 0 }],
+    assets: [],
+  });
+  expect(beginTransaction).not.toHaveBeenCalled();
+  expect(result.committed).toBeUndefined();
+});

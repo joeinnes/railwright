@@ -74,7 +74,7 @@ describe("collaborative layout permissions", () => {
         placement: { kind: "switch-straight", x: 0, y: 0, z: 0, rotation: 0, route: 0 },
       }],
     });
-    await initial.committed.wait({ tier: "global" });
+    await initial.committed!.wait({ tier: "global" });
     const [piece] = initial.pieces;
     const shared = { ...scene, pieces: initial.pieces };
     const switched = await applyRailwayMutations({
@@ -83,14 +83,14 @@ describe("collaborative layout permissions", () => {
       actorId: bobUser,
       mutations: [{ type: "updateTrack", placement: { ...piece, route: 1 } }],
     });
-    await switched.committed.wait({ tier: "global" });
+    await switched.committed!.wait({ tier: "global" });
     const moved = await applyRailwayMutations({
       ...shared,
       db: alice,
       actorId: aliceUser,
       mutations: [{ type: "updateTrack", placement: { ...piece, x: 108 } }],
     });
-    await moved.committed.wait({ tier: "global" });
+    await moved.committed!.wait({ tier: "global" });
 
     const query = app.trackPieces.where({ id: piece.id });
     expect(await bob.all(query, { tier: "remote" })).toMatchObject([{ route: 1, x: 108 }]);
@@ -105,7 +105,7 @@ describe("collaborative layout permissions", () => {
       actorId: aliceUser,
       mutations: [tree],
     });
-    await initial.committed.wait({ tier: "global" });
+    await initial.committed!.wait({ tier: "global" });
 
     // Both editors start from the same snapshot. Bob's rotation reaches Jazz first.
     const shared = { ...scene, assets: initial.assets };
@@ -115,7 +115,7 @@ describe("collaborative layout permissions", () => {
       actorId: bobUser,
       mutations: [{ ...tree, rotation: 90 }],
     });
-    await rotated.committed.wait({ tier: "global" });
+    await rotated.committed!.wait({ tier: "global" });
     const query = app.landscapeAssets.where({ id: initial.assets[0].id });
     const before = await bob.all(query, { tier: "remote" });
     expect(before).toMatchObject([{ kind: "tree", rotation: 90, owner_id: bobUser }]);
@@ -129,7 +129,7 @@ describe("collaborative layout permissions", () => {
         placement: { kind: "straight-long", x: 0, y: 1080, z: 0, rotation: 0 },
       }],
     });
-    await added.committed.wait({ tier: "global" });
+    await added.committed!.wait({ tier: "global" });
 
     expect(await alice.all(query, { tier: "remote" })).toEqual(before);
     const tracks = app.trackPieces.where({ layoutId: scene.layoutId });

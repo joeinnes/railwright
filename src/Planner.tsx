@@ -329,7 +329,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     })
       .then(({ committed, createdTrackIds }) => {
         if (selectCreated) setSelectedId(createdTrackIds[0]);
-        trackLocalSave(committed);
+        if (committed) trackLocalSave(committed);
       })
       .catch(reportError);
   };
