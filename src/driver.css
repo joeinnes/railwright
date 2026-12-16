@@ -184,3 +184,74 @@
     grid-template-rows: minmax(0, 1fr);
   }
 }
+
+.driver-service {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 9px;
+  border: 1px solid #bf944c;
+  border-radius: 8px;
+  background: #212f2a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.driver-service > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.driver-service strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.driver-service span {
+  color: #f8dc95;
+}
+.driver-service output {
+  white-space: nowrap;
+}
+.driver-signal strong {
+  text-transform: capitalize;
+  color: #94efae;
+}
+.driver-signal[data-aspect="red"] strong {
+  color: #ff9985;
+}
+.driver-signal[data-aspect="amber"] strong {
+  color: #ffca63;
+}
+.driver-cab {
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+}
+.driver-dial {
+  grid-row: 2 / 4;
+}
+.driver-levers,
+.driver-levers input {
+  min-width: 0;
+}
+@media (max-height: 510px) and (min-width: 480px) {
+  .driver-dial {
+    grid-row: 2;
+  }
+}
+@media (max-width: 479px) {
+  .driver-cab {
+    grid-template-columns: 70px minmax(0, 1fr);
+    padding: 6px;
+  }
+  .driver-service {
+    gap: 6px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .driver-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

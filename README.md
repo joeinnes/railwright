@@ -22,7 +22,17 @@ In a planner layout, place a train and choose **Ride along → Driver mode**. If
 - The dial shows actual speed. Its numbered marks match the boards. Short curves allow 2, large and climbing curves allow 4. The cab looks up to 720 mm along the selected route for a tighter limit or open end. Brake warnings are advisory.
 - Move the throttle to zero to coast. Applying the brake cuts power. Emergency applies full braking. Stop and close the throttle before reversing. Grades affect speed and freight accelerates more slowly than a tram.
 - Lamp switches on a headlight. Whistle, rail joints and engine sounds use local Web Audio. Mute silences them. Exit cab parks the train and returns to the original ride controls.
-- Cab controls stay local. Other players receive parked position snapshots about twice per simulation second and at stops, so motion can look stepped. Gallery visitors use the original ride controls until they fork a layout.
+- Cab controls stay local. Other players see movement interpolated along the rails between saved positions, up to half a second behind the latest update. Large jumps and disconnected moves snap to the received position. Gallery visitors use the original ride controls until they fork a layout.
+
+## Signals and stations
+
+Select a track piece in plan view. **+ Signal** toggles a two-way signal. **+ Station** lets you name a platform. Both follow the midpoint of the selected route through the piece. Use the same controls to remove or rename them. Check for nearby scenery and intersecting track when placing platforms. Published gallery editions and forks include station names and signals.
+
+Try three connected long straights. Put a station on the first, a signal on the second and a friend's train on the third. Place your train at the station, then choose **Ride along → Driver mode**.
+
+- Stop within 18 mm of a station for three simulation seconds to board six passengers. Within 3 mm, eight board. The departure whistle waits for a red hold to clear. Passenger totals last for the cab session.
+- Red means another engine or coach centre occupies the next block. Amber means the following block is occupied. Green means both are clear. Driver Mode brakes automatically for red and holds up to 8 mm short. Reapply power after the signal clears. Free Play remains manual.
+- Signals use the selected route and locally visible train positions. Network delays, simultaneous departures and crossing paths can still cause collisions. There is no central reservation system.
 
 ## Playing and editing
 

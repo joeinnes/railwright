@@ -13,6 +13,7 @@ import { getLandscapeCellId, LANDSCAPE_GRID_SIZE, type TrackPlacement } from "./
 
 type Context = { db: JazzClient["db"]; layoutId: string; joinCode: string; actorId: string };
 export type Edit = {
+  operations?: { id: string; signal?: boolean; station?: string };
   placeTrack?: (pieces: TrackPlacement[]) => Omit<TrackPlacement, "id">;
   mutations: RailwayMutation[];
   paint?: { gridX: number; gridY: number; material: string };
@@ -91,7 +92,7 @@ async function execute(context: Context, edit: Edit | Entry) {
   let delegated = false;
   try {
     const { paint, placeTrack } = edit;
-    const needsScene = placeTrack || edit.mutations.length;
+    const needsScene = edit.operations || placeTrack || edit.mutations.length;
     const terrainId = paint && getLandscapeCellId(layoutId, paint.gridX, paint.gridY);
     const rows = Promise.all([
       needsScene ? tx.all(app.trackPieces.where({ layoutId }), read) : [],
@@ -130,7 +131,21 @@ async function execute(context: Context, edit: Edit | Entry) {
     // Snap after earlier queued placements have committed, even between React renders.
     const mutations: RailwayMutation[] = placeTrack
       ? [{ type: "addTrack", placement: placeTrack(pieces) }]
-      : edit.mutations;
+      : edit.mutations.map(m => ({ ...m }));
+    // Apply just the changed fields to the latest version, including queued edits.
+    if (edit.operations) {
+      const current = pieces.find(p => p.id === edit.operations!.id);
+      if (!current) throw new EditConflict();
+      mutations.push({ type: "updateTrack", placement: { ...current, ...edit.operations } });
+    } else if (!replay) {
+      for (const mutation of mutations) {
+        if (mutation.type !== "updateTrack") continue;
+        const current = byTrack.get(mutation.placement.id);
+        if (current) mutation.placement = {
+          ...mutation.placement, signal: !!current.signal, station: current.station || undefined,
+        };
+      }
+    }
     const changes = mutations.filter((m) => {
       if (m.type === "updateTrack") {
         const row = byTrack.get(m.placement.id);
@@ -142,6 +157,8 @@ async function execute(context: Context, edit: Edit | Entry) {
           row.z !== Math.max(0, Math.round(p.z)) ||
           row.rotation !== Math.round(p.rotation) ||
           row.kind !== p.kind ||
+          !!row.signal !== !!p.signal ||
+          (row.station || undefined) !== p.station ||
           (row.flipped ?? false) !== (p.flipped ?? false) ||
           (row.route ?? 0) !== encodePieceOptions(p)
         );
@@ -230,6 +247,8 @@ async function execute(context: Context, edit: Edit | Entry) {
               rotation: Math.round(next.rotation),
               kind: next.kind,
               flipped: next.flipped ?? false,
+              signal: old && !!old.signal === !!next.signal ? old.signal : next.signal ?? null,
+              station: next.station ?? null,
               route: encodePieceOptions(next),
             },
       );

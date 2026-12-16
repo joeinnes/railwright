@@ -1,3 +1,4 @@
+import { TrackOperations } from "./TrackOperations.js";
 import { Driver } from "./driver.js";
 import { DriverCab } from "./DriverCab.js";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -853,6 +854,10 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
 
             {mode === "track" ? (
               <div className="piece-toolbar" aria-label="Selected piece controls">
+                {selected && (
+                  <TrackOperations key={selected.id} piece={selected}
+                    save={operations => history.run({ operations, mutations: [] }, false)} />
+                )}
                 <span data-testid="selected-piece-label">{selectedLabel}</span>
                 {selected?.kind !== "turntable" && (
                   <button

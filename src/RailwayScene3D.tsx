@@ -1,3 +1,5 @@
+import { OperationsScenery } from "./OperationsScenery.js";
+import { RemoteTrainMotion } from "./remote-train.js";
 import { DriverScenery } from "./DriverScenery.js";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
@@ -20,6 +22,8 @@ import {
   getRideCameraPose,
   getTrackSupportPosts,
   driverRoute,
+  operationsAhead,
+  signalAspect,
   getTrainFailure,
   advanceTrain,
   hasTrainPath,
@@ -167,6 +171,7 @@ function useContinuousTrain(
   onFailure?: (train: TrainPlacement) => void,
   onPathMissing?: (missing: boolean) => void,
   driver?: import("./driver.js").Driver,
+  otherTrains?: () => TrainPlacement[],
 ) {
   const visualTrain = useRef<TrainPlacement | undefined>(undefined);
   const wasRunning = useRef(false);
@@ -223,6 +228,9 @@ function useContinuousTrain(
   useFrame((_, delta) => {
     if (driver) {
       if (hasTrainPath(driver.train, pieces)) {
+        if (otherTrains) {
+          driver.operations = operationsAhead(driver.train, pieces, otherTrains());
+        } else driver.operations = {};
         driver.step(pieces, Math.min(delta, 0.05), onStop, onFailure);
         visualTrain.current = driver.train;
       }
@@ -535,6 +543,8 @@ function CanvasMetadata(props: RailwayScene3DProps & { modelsReady: boolean }) {
     canvas.dataset.renderer = "three";
     canvas.dataset.sceneReady = "true";
     canvas.dataset.pieceCount = String(props.pieces.length);
+    canvas.dataset.signals = String(props.pieces.filter(p => p.signal).length);
+    canvas.dataset.stations = JSON.stringify(props.pieces.flatMap(p => p.station ? [p.station] : []));
     canvas.dataset.piecePlacements = JSON.stringify(
       props.pieces.map(({ id, kind, x, y }) => ({ id, kind, x, y })),
     );
@@ -784,18 +794,26 @@ function SyncedTrain({
   train,
   pieces,
   reportProgress,
+  onPosition,
 }: {
   train: TrainPlacement;
   pieces: TrackPlacement[];
   reportProgress: boolean;
+  onPosition?: (train: TrainPlacement) => void;
 }) {
   const speed = train.speed ?? 0;
-  const visualTrain = useContinuousTrain(
+  const freePlay = useContinuousTrain(
     train,
     pieces,
     speed > 0 ? (train.runningDirection ?? 1) : undefined,
     speed,
   );
+  const motion = useMemo(() => new RemoteTrainMotion(), [train.id]);
+  const visualTrain = useRef(train);
+  useFrame((_, delta) => {
+    visualTrain.current = motion.frame(train, pieces, delta, freePlay.current ?? train);
+    onPosition?.(visualTrain.current);
+  });
   return (
     <AnimatedTrain
       train={train}
@@ -832,6 +850,15 @@ function ProceduralGround({ view }: { view: ViewTransform }) {
 }
 
 function SceneContents(props: RailwayScene3DProps) {
+  const positions = useRef(new Map<string, TrainPlacement>());
+  const active = useMemo(() => props.pieces.some(piece => piece.station || piece.signal), [props.pieces]);
+  useLayoutEffect(() => {
+    const present = new Set(props.trains.map(t => t.id));
+    for (const id of positions.current.keys()) if (!present.has(id)) positions.current.delete(id);
+  }, [props.trains]);
+  const otherTrains = () => props.trains
+    .filter(train => train.id !== props.myTrain?.id && !train.derailed)
+    .map(train => positions.current.get(train.id) ?? train);
   const visualTrain = useContinuousTrain(
     props.myTrain,
     props.pieces,
@@ -841,6 +868,7 @@ function SceneContents(props: RailwayScene3DProps) {
     props.onTrainFailure,
     props.onPathMissing,
     props.driver,
+    active ? otherTrains : undefined,
   );
   const night = useContext(FinishContext) === "night";
   const firstRemoteTrainId = props.trains.find(({ id }) => id !== props.myTrain?.id)?.id;
@@ -853,6 +881,15 @@ function SceneContents(props: RailwayScene3DProps) {
       <hemisphereLight args={[night ? "#8db8ff" : "#fff7e6", "#ba9981", night ? 1 : 1.75]} />
       <directionalLight intensity={night ? 1.1 : 2.4} position={[350, 650, 250]} />
       <SceneCamera {...props} visualTrain={visualTrain} />
+      {active && (
+        <OperationsScenery pieces={props.pieces} aspect={(piece, direction) => {
+          const trains = otherTrains();
+          if (props.viewMode === "plan" && visualTrain.current && !props.myTrain?.derailed) {
+            trains.push(visualTrain.current);
+          }
+          return signalAspect(piece, direction, props.pieces, trains);
+        }} />
+      )}
       {props.driver && <DriverScenery pieces={props.pieces} driver={props.driver} />}
       <ProceduralGround view={props.view} />
       {props.terrain.map((cell) => (
@@ -902,6 +939,7 @@ function SceneContents(props: RailwayScene3DProps) {
               <SyncedTrain
                 train={train}
                 pieces={props.pieces}
+                onPosition={position => positions.current.set(train.id, position)}
                 reportProgress={train.id === firstRemoteTrainId}
               />
             )}

@@ -44,6 +44,8 @@ export type TrackPlacement = {
   mirrored?: boolean;
   polaritySwapped?: boolean;
   route?: number;
+  signal?: boolean;
+  station?: string;
 };
 
 export type TrainPlacement = {
@@ -613,6 +615,145 @@ function findPathConnection(piece: TrackPlacement, endpoint: Point3, pieces: Tra
         match: { pathIndex: number; direction: 1 | -1 };
       }
     | undefined;
+}
+
+type Aspect = "red" | "amber" | "green";
+type Operations = {
+  signal?: { id: string; aspect: Aspect; distance: number };
+  station?: { id: string; name: string; distance: number };
+};
+
+// A connector can be one grace interval from the path endpoint and another
+// from its mate. Index centres by the maximum possible reach, preserving input
+// order so an ambiguous join still resolves exactly as it does for motion.
+const routeCellSize = 2 * CONNECTOR_GRACE + Math.max(
+  ...TRACK_CATALOGUE.flatMap(({ connectors }) => connectors.map(({ x, y }) => Math.hypot(x, y))),
+);
+
+// Scene revisions replace the pieces array. Share one spatial index across all signal faces.
+const routeIndexes = new WeakMap<TrackPlacement[], (point: Point3) => TrackPlacement[]>();
+function routeCandidates(pieces: TrackPlacement[]) {
+  const cached = routeIndexes.get(pieces);
+  if (cached) return cached;
+  const cells = new Map<string, TrackPlacement[]>();
+  for (const piece of pieces) {
+    const x = Math.floor(piece.x / routeCellSize);
+    const y = Math.floor(piece.y / routeCellSize);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const key = `${x + dx}:${y + dy}`;
+        const candidates = cells.get(key) ?? [];
+        candidates.push(piece);
+        cells.set(key, candidates);
+      }
+    }
+  }
+  const lookup = ({ x, y }: Point3) =>
+    cells.get(`${Math.floor(x / routeCellSize)}:${Math.floor(y / routeCellSize)}`) ?? [];
+  routeIndexes.set(pieces, lookup);
+  return lookup;
+}
+
+// Follow the same connectors and switch choices as advanceTrain. The initial
+// partial path may be entered once more from its end on a complete circuit.
+function* routePaths(
+  piece: TrackPlacement,
+  pathIndex: number,
+  direction: 1 | -1,
+  progress: number,
+  pieces: TrackPlacement[],
+) {
+  const entered = new Set<string>();
+  let nearby: ReturnType<typeof routeCandidates> | undefined;
+  let travelled = 0;
+  while (true) {
+    const path = getWorldPaths(piece)[pathIndex];
+    const length = path.slice(1).reduce((sum, pt, i) => sum + distance(pt, path[i]), 0);
+    if (!(length > 0)) return;
+    const midpoint = travelled + direction * (0.5 - progress) * length;
+    const active = pathIndex === getActivePathIndex(piece);
+    yield { piece, pathIndex, direction, midpoint, active };
+
+    travelled = midpoint + length / 2;
+    const endpoint = direction === 1 ? path.at(-1)! : path[0];
+    nearby ??= routeCandidates(pieces);
+    const connection = findPathConnection(piece, endpoint, nearby(endpoint));
+    if (!connection) return;
+    piece = connection.piece;
+    ({ pathIndex, direction } = connection.match);
+    const key = `${piece.id}:${pathIndex}:${direction}`;
+    if (entered.has(key)) return;
+    entered.add(key);
+    progress = direction === 1 ? 0 : 1;
+  }
+}
+
+/** Occupancy by engine and coach centres. A signal midpoint starts the block beyond it. */
+export function signalAspect(
+  piece: TrackPlacement,
+  direction: 1 | -1,
+  pieces: TrackPlacement[],
+  others: TrainPlacement[],
+): Aspect {
+  const occupied = new Map<string, TrainPlacement[]>();
+  for (const train of others) {
+    if (train.derailed || !hasTrainPath(train, pieces)) continue;
+    // Match the rendered coach offset, including when it trails across a joint.
+    for (const body of [train, advanceTrain(train, pieces, -42)]) {
+      const bodies = occupied.get(body.pieceId) ?? [];
+      bodies.push(body);
+      occupied.set(body.pieceId, bodies);
+    }
+  }
+  if (!occupied.size) return "green";
+
+  let block = 0;
+  for (const step of routePaths(piece, getActivePathIndex(piece), direction, 0.5, pieces)) {
+    const boundary = step.active && step.piece.signal && step.midpoint > 0;
+    let amber = false;
+    for (const body of occupied.get(step.piece.id) ?? []) {
+      if (body.pathIndex !== step.pathIndex) continue;
+      const offset = step.direction * (body.progress - 0.5);
+      if (step.midpoint === 0 && offset < 0) continue;
+      const bodyBlock = block + (boundary && offset >= 0 ? 1 : 0);
+      if (bodyBlock === 0) return "red";
+      // A coach or a different engine may still occupy the first block.
+      if (bodyBlock === 1) amber = true;
+    }
+    if (amber) return "amber";
+    if (boundary) block++;
+    if (block === 2) break;
+  }
+  return "green";
+}
+
+export function operationsAhead(
+  train: TrainPlacement,
+  pieces: TrackPlacement[],
+  others: TrainPlacement[],
+): Operations {
+  const first = trainPiece(train, pieces);
+  const result: Operations = {};
+  if (!first || train.derailed) return result;
+  const wantSignal = pieces.some((piece) => piece.signal);
+  const wantStation = pieces.some((piece) => piece.station?.trim());
+  if (!wantSignal && !wantStation) return result;
+
+  for (const step of routePaths(first, train.pathIndex, train.direction, train.progress, pieces)) {
+    if (!step.active) continue;
+    const { piece, midpoint } = step;
+    const name = piece.station?.trim();
+    // Every path is at least 54 mm long, so only the initial midpoint can be
+    // within the 18 mm stopping tolerance behind the train.
+    if (!result.station && name && midpoint >= -18 - 1e-9)
+      result.station = { id: piece.id, name, distance: midpoint };
+    if (!result.signal && piece.signal && midpoint >= 0) {
+      const aspect = signalAspect(piece, step.direction, pieces, others.filter((t) => t.id !== train.id));
+      result.signal = { id: piece.id, aspect, distance: midpoint };
+    }
+    if ((!wantStation || result.station) && (!wantSignal || result.signal)) break;
+  }
+  return result;
 }
 
 export function speedLimit(kind?: TrackPlacement["kind"]) {

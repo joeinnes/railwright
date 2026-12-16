@@ -64,6 +64,8 @@ export function trackPlacementFromRow(row: TrackPieceRow): TrackPlacement | unde
     y: row.y,
     z: row.z,
     rotation: row.rotation,
+    signal: row.signal ?? false,
+    station: row.station || undefined,
     flipped: row.flipped ?? false,
     mirrored: Boolean((row.route ?? 0) & MIRRORED_BIT),
     polaritySwapped: Boolean((row.route ?? 0) & POLARITY_SWAPPED_BIT),
