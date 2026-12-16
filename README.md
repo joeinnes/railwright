@@ -29,6 +29,14 @@ Undo and redo require a connection. Railwright checks the affected records and a
 
 Ordinary manual edits work offline. While undo or redo is waiting for confirmation, manual edits are paused. Any new clicks during that wait are refused and won’t run later. If the connection drops after submission, reconnect and wait for the outcome before editing again.
 
+## Gallery
+
+Open **Gallery** or go to `#gallery` to browse the 24 most recently published or updated editions. To share a playable snapshot, select a layout you own and use **Publish layout**. The public page URL (`#gallery/<id>`) is safe to share. The separate **Share** invite grants editing access. Choose **Update edition** to publish later edits, or **Unpublish** to remove public access. Existing copies survive.
+
+Guest trains run locally. **Fork layout** creates a private, editable layout with a fresh invite and a copy of the track, scenery and terrain. Existing layouts stay private on upgrade. The layout’s `public` flag gates reads of the gallery card and edition. Source rows containing edit credentials, membership, trains and AI conversations retain their original permissions. A publication supports up to 10,000 objects and its diagram samples the first 400 pieces.
+
+Forks are materialized Jazz layouts. In tests with jazz-tools 2.0.0-beta.10, branch writes returned a branch selector type mismatch. The fork operation therefore costs one copy of the scene and does not depend on continuing access to the source. The typed client exposes no aggregate branch count. On an edition page, a single indexed query on `gallery.forked_from` selects up to 101 IDs and displays direct public forks up to 100, then **100+**. It excludes private and unpublished forks and indirect descendants. This is a popularity hint, not an audited total. The result size is bounded, but server work depends on visibility checks.
+
 ## Cloudflare
 
 `npm run build` generates Jazz bindings and permissions, checks TypeScript and builds the client. Run `npx wrangler dev` after building to exercise the Worker locally, or `npm run deploy` with Wrangler authenticated to publish it. The Worker serves the client and handles Jazz requests under `/jazz`. The two SQLite-backed Durable Objects keep the backend and core in the same deployment. Vite development uses local SQLite in `.jazz`, separate from Worker data.

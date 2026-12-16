@@ -11,6 +11,7 @@ import {
 } from "./TrackCanvas.js";
 import { finishes, picture, type Finish } from "./workshop.js";
 import { FinishContext, SceneryModelPreview } from "./RailwayScene3D.js";
+import { GalleryPage } from "./GalleryPage.js";
 import { LayoutManager, LayoutNavigation } from "./LayoutManagement.js";
 import { RailwayAiCollaborator } from "./RailwayAi.js";
 import { PlanTrainControls } from "./PlanTrainControls.js";
@@ -199,6 +200,13 @@ function TrackPreview({ definition }: { definition: TrackDefinition }) {
 
 export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {}) {
   const db = useDb();
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const change = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  const inGallery = /^#gallery(\/|$)/.test(hash);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [finish, setFinish] = useState<Finish>(() => {
     const value = localStorage.getItem("railwright.finish");
@@ -330,7 +338,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   };
 
   const history = useRailwayHistory(
-    db, activeLayoutId, activeLayout?.join_code, ownerId, sceneReady && !layoutManagerOpen,
+    db, activeLayoutId, activeLayout?.join_code, ownerId, sceneReady && !layoutManagerOpen && !inGallery,
     reportError, setSelectedId,
   );
   const mutateRailway = (mutations: RailwayMutation[], selectCreated = false): void => {
@@ -558,6 +566,23 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
       : "Select a piece";
   const selectedRouteLabels = selectedDefinition?.routeLabels;
 
+  if (inGallery) {
+    return (
+      <FinishContext.Provider value={finish}>
+        <GalleryPage
+          key={hash}
+          layout={activeLayout}
+          ownerId={ownerId}
+          scene={{ pieces, terrain, assets }}
+          ready={sceneReady}
+          onFork={selectLayout}
+          editionId={hash.split("/")[1]}
+          scenery={LANDSCAPE_ASSET_KINDS}
+          materials={TERRAIN_MATERIALS}
+        />
+      </FinishContext.Provider>
+    );
+  }
   return (
     <FinishContext.Provider value={finish}>
       <main data-finish={finish} className="planner" data-parts-open={partsOpen} data-testid="planner">

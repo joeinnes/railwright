@@ -50,6 +50,7 @@ export function LayoutNavigation({
             </button>
           ))}
         </nav>
+        <a className="gallery-link" href="#gallery">Gallery</a>
         <button
           className="manage-layouts"
           type="button"

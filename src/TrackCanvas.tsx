@@ -119,6 +119,7 @@ export type LandscapeTool =
 type TrackCanvasProps = {
   // The unkeyed placeholder is replaced as soon as Jazz selects the first layout.
   deferScene?: boolean;
+  playOnly?: boolean;
   onStart?: () => void;
   pieces: TrackPlacement[];
   trains: TrainPlacement[];
@@ -553,6 +554,7 @@ function drawRideScene(
 
 export function TrackCanvas({
   deferScene,
+  playOnly,
   onStart,
   pieces,
   trains,
@@ -711,6 +713,7 @@ export function TrackCanvas({
     event.currentTarget.setPointerCapture(event.pointerId);
     if (piece) {
       onSelect(piece.id);
+      if (playOnly) return;
       interactionRef.current = {
         type: "piece",
         pointerId: event.pointerId,

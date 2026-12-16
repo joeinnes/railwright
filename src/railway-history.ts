@@ -240,7 +240,7 @@ async function execute(context: Context, edit: Edit | Entry) {
     if (
       replay &&
       error instanceof PersistedWriteRejectedError &&
-      error.code === "transaction_conflict"
+      (error.code === "transaction_conflict" || error.code === "serialization_conflict")
     ) {
       throw new EditConflict();
     }

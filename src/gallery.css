@@ -1,0 +1,165 @@
+.gallery-link,
+.gallery-page a {
+  color: var(--pine);
+  text-decoration: none;
+}
+.gallery-link {
+  padding: 9px 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.gallery-link:hover,
+.gallery-bar a:hover {
+  text-decoration: underline;
+}
+.gallery-page {
+  height: 100dvh;
+  overflow: auto;
+  background: #f6f5eb;
+  overflow-wrap: anywhere;
+}
+.gallery-content,
+.gallery-bar {
+  width: min(1080px, 94%);
+  margin: auto;
+  padding: 24px 0;
+}
+.gallery-page h1,
+.gallery-page h2,
+.gallery-page h3 {
+  font-family: Georgia, serif;
+  color: var(--pine);
+  margin: 0;
+}
+.gallery-page h1 {
+  font-size: clamp(28px, 5vw, 48px);
+  letter-spacing: -0.03em;
+}
+.gallery-page h2,
+.gallery-page h3 {
+  font-size: 23px;
+  margin: 6px 0 12px;
+}
+.gallery-bar,
+.gallery-heading,
+.publish-panel,
+.gallery-actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.gallery-bar {
+  border-bottom: 1px solid #cdd6c3;
+  font-weight: bold;
+  font-size: 14px;
+}
+.gallery-page p {
+  margin: 8px 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.publish-panel,
+.gallery-message {
+  margin: 24px 0 32px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #dfeadb;
+}
+.publish-panel p {
+  margin-bottom: 0;
+}
+.gallery-actions {
+  justify-content: start;
+  gap: 8px;
+}
+.gallery-page button {
+  background: var(--pine);
+  color: white;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+}
+.gallery-page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.gallery-page button:hover:not(:disabled) {
+  background: #217160;
+}
+.gallery-page button + button {
+  background: #fff;
+  color: var(--pine);
+  border: 1px solid var(--edge);
+}
+.gallery-page button + button:hover:not(:disabled) {
+  color: white;
+}
+.gallery-page small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #526957;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 18px;
+}
+.gallery-grid a {
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid #d3d8c9;
+}
+.gallery-grid a:hover {
+  border-color: var(--pine);
+  box-shadow: 0 6px 12px #25432212;
+}
+.gallery-grid svg {
+  display: block;
+  background:
+    radial-gradient(#63837830 1px, transparent 1px) 0 0/15px 15px,
+    #dce9e2;
+  width: 100%;
+  height: 174px;
+}
+.gallery-grid a div {
+  padding: 18px;
+}
+.gallery-grid strong {
+  color: #ae4424;
+  font-size: 14px;
+}
+.guest-scene {
+  height: max(360px, 60dvh);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.gallery-heading {
+  margin-bottom: 16px;
+}
+.gallery-actions .plan-train-controls {
+  max-width: 100%;
+}
+.gallery-actions input {
+  width: 120px;
+}
+@media (max-width: 480px) {
+  .layout-navigation:has(.gallery-link) {
+    gap: 4px;
+  }
+  .gallery-link {
+    padding: 8px 3px;
+    font-size: 12px;
+  }
+  .gallery-content {
+    padding-top: 12px;
+  }
+  .gallery-bar {
+    padding: 16px 0;
+  }
+}
