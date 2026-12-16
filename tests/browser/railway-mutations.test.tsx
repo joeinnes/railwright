@@ -1,3 +1,7 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { TrackPieceRow } from "../../railway.js";
+import { useVisibleTrackRows } from "../../src/pending-track-removals.js";
 import type { JazzClient } from "jazz-tools/react";
 import { expect, it, vi } from "vitest";
 import { getLandscapeCellId } from "../../src/track-model.js";
@@ -183,4 +187,52 @@ it("leaves Jazz untouched when a layout is already tidy", async () => {
   });
   expect(beginTransaction).not.toHaveBeenCalled();
   expect(result.committed).toBeUndefined();
+});
+
+it("keeps a pending removal through stale snapshots and releases it on rejection or confirmation", async () => {
+  const { scene, piece, transaction } = sharedScene();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const row: TrackPieceRow = {
+    ...piece, layoutId: scene.layoutId, join_code: scene.joinCode,
+    owner_id: scene.actorId, flipped: false, route: 0, signal: null, station: null,
+  };
+  const other = { ...row, id: "other" };
+  function View({ rows }: { rows: TrackPieceRow[] }) {
+    return <>{useVisibleTrackRows(scene.db, rows)?.map(({ id }) => id).join(",")}</>;
+  }
+  const render = (rows: TrackPieceRow[]) => act(() => root.render(<View rows={rows} />));
+  async function remove() {
+    let confirm!: () => void;
+    let reject!: (error: Error) => void;
+    const pending = new Promise<void>((resolve, fail) => {
+      confirm = resolve;
+      reject = fail;
+    });
+    const wait = vi.fn(() => pending);
+    transaction.commit.mockResolvedValueOnce({ wait });
+    await act(async () => {
+      await applyRailwayMutations({ ...scene, mutations: [{ type: "removeTrack", id: piece.id }] });
+    });
+    expect(wait).toHaveBeenCalledWith({ tier: "global" });
+    return { confirm, reject };
+  }
+  try {
+    await render([row]);
+    const first = await remove();
+    await render([]);
+    await render([row, other]);
+    expect(container.textContent).toBe("other");
+    await act(async () => first.reject(new Error("denied")));
+    expect(container.textContent).toBe("switch,other");
+
+    const second = await remove();
+    await render([other]);
+    await act(async () => second.confirm());
+    expect(container.textContent).toBe("other");
+    await render([row, other]);
+    expect(container.textContent).toBe("switch,other");
+  } finally {
+    await act(() => root.unmount());
+  }
 });
