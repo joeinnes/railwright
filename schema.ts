@@ -7,8 +7,30 @@ export const schema = s.defineSchema({
       owner_id: s.uuid(),
       join_code: s.string(),
       updated_at: s.int(),
+      public: s.boolean().optional(),
+      forked_from: s.uuid().optional(),
     },
     {},
+  ),
+  // A public projection keeps edit credentials, presence and prompts private.
+  gallery: s.table(
+    {
+      layoutId: s.uuid(),
+      name: s.string(),
+      forked_from: s.uuid().optional(),
+      published_at: s.int(),
+      pieces: s.int(),
+      scenery: s.int(),
+      diagram: s.string(),
+    },
+    { layout: s.rel("layouts", "layoutId") },
+  ),
+  editions: s.table(
+    {
+      layoutId: s.uuid(),
+      scene: s.string(),
+    },
+    { layout: s.rel("layouts", "layoutId") },
   ),
   layoutAccess: s.table(
     {
@@ -102,6 +124,20 @@ export const permissions = definePermissions({
     insert: mine,
     update: mine,
     delete: mine,
+  },
+  gallery: {
+    read: (r) => exists.layouts({ id: r.layoutId, public: true }),
+    insert: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
+    updateIf: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
+    updateTo: (_, old) => ({ layoutId: old.layoutId }),
+    delete: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
+  },
+  editions: {
+    read: (r) => exists.layouts({ id: r.layoutId, public: true }),
+    insert: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
+    updateIf: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
+    updateTo: (_, old) => ({ layoutId: old.layoutId }),
+    delete: (r) => exists.layouts({ id: r.layoutId, owner_id: session.user }),
   },
   layoutAccess: {
     read: self,
