@@ -44,6 +44,42 @@ describe("wooden track planner", () => {
     vi.restoreAllMocks();
   });
 
+  it("drives the optional cab, brakes to rest and returns to Free Play", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <App config={{ driver: { type: "persistent", dbName: crypto.randomUUID() }, env: crypto.randomUUID() }} />,
+      );
+    });
+
+    const button = (selector: string) => container?.querySelector<HTMLButtonElement>(selector);
+    const click = async (selector: string) => {
+      await waitFor(() => button(selector)?.disabled === false, selector);
+      await act(async () => button(selector)!.click());
+    };
+    const scene = () => container?.querySelector("canvas")?.dataset;
+    await click(".empty-canvas button");
+    await waitFor(() => Number(scene()?.pieceCount) > 0 && scene()?.assetCount === "3", "village");
+    await click('[aria-label="Place train"]');
+    await click('[aria-label="Ride along"]');
+    await click(".driver-entry");
+    expect(button('[aria-label="Speed limit"]')?.textContent).toBe("4");
+    const power = container.querySelector<HTMLInputElement>('[aria-label="Power"]')!;
+    await act(async () => typeInto(power, "3"));
+    const speed = () => parseInt(container?.querySelector(".driver-dial output")?.textContent ?? "");
+    await waitFor(() => speed() > 5, "momentum");
+    expect(button(".driver-buttons button")?.disabled).toBe(true);
+    await click(".emergency");
+    await waitFor(() => speed() === 0, "full stop");
+    await click(".driver-buttons button");
+    expect(button(".driver-buttons button")?.textContent).toBe("Forward");
+    await click(".driver-buttons button:last-child");
+    expect(container.querySelector(".driver-cab")).toBeNull();
+    await click('[aria-label="Plan view"]');
+  });
+
   it("undoes and redoes the village loop as one manual edit", async () => {
     container = document.createElement("div");
     document.body.appendChild(container);
