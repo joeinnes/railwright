@@ -64,7 +64,7 @@ function activeRegistration(registrations: Registration[], name: string): Regist
   }
 }
 
-it("exposes the active railway to WebMCP and explains the browser-agent option", async () => {
+it("exposes the active railway to WebMCP", async () => {
   const registrations: Registration[] = [];
   const originalModelContext = installModelContext(registrations);
   const container = document.createElement("div");
@@ -118,6 +118,9 @@ it("exposes the active railway to WebMCP and explains the browser-agent option",
       }
     }
     expect(inspected.scene).toEqual({ tracks: [], scenery: [] });
+    expect(inspected).toMatchObject({ services: [] });
+    await expect(inspect.tool.execute({ layoutId: "foreign" }, { signal })).rejects.toThrow();
+    await expect(edit.tool.execute({ kind: "setOperations", id: "foreign", signal: true }, { signal })).rejects.toThrow();
     expect(inspected.trackKinds).toContain("straight-short");
     expect(inspected.sceneryKinds).toContain("tree");
 
@@ -136,6 +139,8 @@ it("exposes the active railway to WebMCP and explains the browser-agent option",
     )) as { message: string; scene: { tracks: Array<{ kind: string }>; scenery: string[] } };
     expect(result.message).toBe("Added a short straight and a tree.");
     expect(result.scene.tracks).toHaveLength(1);
+    expect(result.scene.tracks[0]).toMatchObject({ signal: false });
+    expect(result.scene.tracks[0]).not.toHaveProperty("owner_id");
     expect(result.scene.scenery).toEqual(["tree"]);
 
     edit = activeRegistration(registrations, "edit_railway")!;
@@ -161,15 +166,6 @@ it("exposes the active railway to WebMCP and explains the browser-agent option",
     };
     expect(tidied.message).toContain("Tidied exact duplicate track placements");
     expect(tidied.scene.scenery).toEqual(["tree"]);
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="Open Railway AI"]')?.click();
-    });
-    expect(
-      container.querySelector('[aria-label="Railway AI conversation"]')?.textContent,
-    ).toContain(
-      "You can use this chat for an experience that runs fully in your browser, or use WebMCP with your agent for improved results.",
-    );
 
     const client = (window as typeof window & { jazzClient: JazzClient }).jazzClient;
     const layoutId = container.querySelector<HTMLButtonElement>('[data-testid="layout-tab"]')!
@@ -231,6 +227,9 @@ it("prevents a retained WebMCP callback from editing after its layout becomes st
         }),
     );
 
+    const tidy = Promise.resolve(retained.tool.execute(
+      { kind: "tidyLayout" }, { signal: new AbortController().signal },
+    ));
     const execution = Promise.resolve(
       retained.tool.execute(
         {
@@ -245,7 +244,7 @@ it("prevents a retained WebMCP callback from editing after its layout becomes st
         { signal: new AbortController().signal },
       ),
     );
-    await waitFor(() => releases.length === 2, "blocked fresh Global reads");
+    await waitFor(() => releases.length === 4, "blocked fresh Global reads");
 
     const nameInput = container.querySelector<HTMLInputElement>('[aria-label="New layout name"]')!;
     await act(async () => {
@@ -262,6 +261,7 @@ it("prevents a retained WebMCP callback from editing after its layout becomes st
 
     allSpy.mockRestore();
     releases.forEach((release) => release());
+    await expect(tidy).rejects.toThrow("WebMCP railway context is no longer active");
     await expect(execution).rejects.toThrow("WebMCP railway context is no longer active");
     expect(
       await originalAll(app.trackPieces.where({ layoutId: originalLayoutId }), { tier: "remote" }),

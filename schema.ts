@@ -9,6 +9,7 @@ export const schema = s.defineSchema({
       updated_at: s.int(),
       public: s.boolean().optional(),
       forked_from: s.uuid().optional(),
+      services: s.string().optional(),
     },
     {},
   ),

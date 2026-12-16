@@ -16,7 +16,10 @@ import { finishes, picture, type Finish } from "./workshop.js";
 import { FinishContext, SceneryModelPreview } from "./RailwayScene3D.js";
 import { GalleryPage } from "./GalleryPage.js";
 import { LayoutManager, LayoutNavigation } from "./LayoutManagement.js";
-import { RailwayAiCollaborator } from "./RailwayAi.js";
+import { ServiceMenu } from "./ServiceMenu.js";
+import { readServices } from "./gallery.js";
+import { validateService, type Service } from "./services.js";
+import { serviceDriver, type Weather } from "./service-drive.js";
 import { PlanTrainControls } from "./PlanTrainControls.js";
 import { RailwayWebMcp } from "./RailwayWebMcp.js";
 import { UndoRedoControls, useRailwayHistory } from "./UndoRedoControls.js";
@@ -234,7 +237,6 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   } = railwayLayouts;
   const [selectedId, setSelectedId] = useState<string>();
   const [layoutManagerOpen, setLayoutManagerOpen] = useState(false);
-  const [localAiId, setLocalAiId] = useState<string>();
   const [mode, setMode] = useState<"track" | "landscape">("track");
   const [viewMode, setViewMode] = useState<"plan" | "ride">("plan");
   const [planPartsOpen, setPlanPartsOpen] = useState(true);
@@ -287,9 +289,25 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const trains = useMemo(() => trainRows.map(trainPlacementFromRow), [trainRows]);
   const myTrain = trains.find(({ ownerId: trainOwnerId }) => trainOwnerId === ownerId);
   const [livePathMissing, setLivePathMissing] = useState(false);
+  const [weather, setWeather] = useState<Weather>("clear");
+  const services = useMemo(() => readServices(activeLayout?.services), [activeLayout?.services]);
+  const [pendingService, setPendingService] = useState<{layout: string; driver: Driver}>();
   const [cab, setCab] = useState<Driver>();
   const driver = viewMode === "ride" && !inGallery && myTrain && cab?.train.id === myTrain.id ? cab : undefined;
   useEffect(() => { if (!driver) setCab(undefined); }, [driver]);
+  useEffect(() => {
+    if (!pendingService) return;
+    const {layout, driver: next} = pendingService;
+    if (layout !== activeLayoutId || inGallery) {
+      next.mute();
+      setPendingService(undefined);
+    } else if (myTrain?.id === next.train.id && myTrain.pieceId === next.train.pieceId && !myTrain.speed && !myTrain.derailed) {
+      setCab(next);
+      setViewMode("ride");
+      setRidePartsOpen(false);
+      setPendingService(undefined);
+    }
+  }, [pendingService, activeLayoutId, myTrain, inGallery]);
   const trainReady = myTrain && hasTrainPath(myTrain, pieces) && !livePathMissing;
   useEffect(() => {
     if (!trainReady) setViewMode("plan");
@@ -441,6 +459,41 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
     }
   };
 
+  const saveServices = activeLayout && activeLayout.owner_id === ownerId
+    ? async (next: Service[]) => {
+        if (next.length > 12 || new Set(next.map(s => s.id)).size !== next.length)
+          throw new Error("Use up to 12 distinct services.");
+        for (const service of next) {
+          // A track edit can break an existing route. Allow owners to repair them one at a time.
+          if (services.some(old => JSON.stringify(old) === JSON.stringify(service))) continue;
+          const problem = validateService(service, pieces);
+          if (problem) throw new Error(problem);
+        }
+        await db.update(app.layouts, activeLayout.id, { services: JSON.stringify(next) }).wait({tier:"local"});
+      }
+    : undefined;
+
+  const startService = (service: Service) => {
+    if (!activeLayout || !ownerId || pendingService) return;
+    const next = serviceDriver(service, pieces, myTrain);
+    const placement = next.train;
+    const position = {
+      track_piece_id: placement.pieceId, path_index: placement.pathIndex, progress: 500,
+      direction: encodeTrainDirection(placement.direction, placement.style ?? "classic", 0, 1, false),
+    };
+    const write = myTrain ? db.update(app.trains, myTrain.id, position) :
+      db.insert(app.trains, { ...position, layoutId: activeLayout.id, join_code: activeLayout.join_code, owner_id: ownerId });
+    if (write.value) placement.id = write.value.id;
+    setPendingTrainMotion(undefined);
+    setTrainFailure(undefined);
+    setPendingService({layout: activeLayout.id, driver: next});
+    void write.wait({tier:"local"}).catch(reason => {
+      next.mute();
+      setPendingService(undefined);
+      reportError(reason);
+    });
+  };
+
   const setTrainStyle = (style: TrainStyle): void => {
     if (myTrain) {
       trackLocalSave(
@@ -579,7 +632,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
           key={hash}
           layout={activeLayout}
           ownerId={ownerId}
-          scene={{ pieces, terrain, assets }}
+          scene={{ pieces, terrain, assets, services }}
           ready={sceneReady}
           onFork={selectLayout}
           editionId={hash.split("/")[1]}
@@ -667,6 +720,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               pieces={pieces}
               trains={trains}
               myTrain={myTrain}
+              weather={weather}
               driver={driver}
               runningDirection={runningDirection}
               trainSpeed={trainSpeed}
@@ -679,7 +733,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               selectedId={selectedId}
               onSelect={setSelectedId}
               onMove={updatePiece}
-              onTrainMove={driver ? (train) => checkpointTrain(train, 0, 1, false) : checkpointTrain}
+              onTrainMove={pendingService ? () => {} : driver ? (train) => checkpointTrain(train, 0, 1, false) : checkpointTrain}
               onPathMissing={setLivePathMissing}
               onTrainFailure={(train) => {
                 derailedTrain.current = train;
@@ -791,8 +845,14 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                 <PlanTrainControls speed={trainSpeed} onSpeedChange={setTrainMotion} />
               )}
             </div>
+            {activeLayout && sceneReady && viewMode === "plan" && (
+              <div className="service-launch">
+                <ServiceMenu key={activeLayout.id} scope={activeLayout.id} services={services}
+                  pieces={pieces} save={saveServices} start={startService} />
+              </div>
+            )}
             {driver ? (
-              <DriverCab driver={driver} pieces={pieces} exit={() => {
+              <DriverCab driver={driver} scope={activeLayoutId!} weather={weather} setWeather={setWeather} pieces={pieces} exit={() => {
                 if (hasTrainPath(driver.train, pieces)) checkpointTrain(driver.train, 0, 1, false);
                 setCab(undefined);
               }} />
@@ -1172,14 +1232,6 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                       {member.user_id === ownerId ? " (you)" : ""}
                     </span>
                   ))}
-                  {localAiId && !presentMembers.some(({ user_id }) => user_id === localAiId) && (
-                    <span>
-                      <i aria-hidden="true" />
-                      {currentMember
-                        ? `${memberName(currentMember)}’s Railway AI`
-                        : "Your Railway AI"}
-                    </span>
-                  )}
                 </div>
               </section>
               <div className="share-layout">
@@ -1211,7 +1263,9 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
         )}
         {Boolean(error) && (
           <div className="save-error" role="alert">
-            {error instanceof EditConflict
+            {error instanceof Error && error.message === "Scenery occupies a tile crossed by rail"
+              ? "Scenery blocks this track. Move the scenery or choose another spot."
+              : error instanceof EditConflict
               ? error.message
               : "Couldn’t complete that change. Check your connection and try again."}
             <button type="button" onClick={() => reportError(null)}>
@@ -1224,18 +1278,16 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
           joinCode={activeLayout?.join_code ?? undefined}
           actorId={ownerId}
           sceneryKinds={LANDSCAPE_ASSET_KINDS}
+          pieces={pieces}
+          services={services}
+          saveServices={saveServices}
+          setOperations={async operations => {
+            const task = history.run({ operations, mutations: [] });
+            if (!task) throw new Error("The layout is not ready.");
+            await task;
+          }}
           onError={reportError}
         />
-        {confirmDeleteId !== activeLayoutId ? (
-          <RailwayAiCollaborator
-            layoutId={activeLayout?.id}
-            joinCode={activeLayout?.join_code ?? undefined}
-            contributorName={currentMember ? memberName(currentMember) : "Your"}
-            sceneryKinds={LANDSCAPE_ASSET_KINDS}
-            config={config}
-            onPresenceChange={setLocalAiId}
-          />
-        ) : null}
       </main>
     </FinishContext.Provider>
   );

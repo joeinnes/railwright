@@ -68,13 +68,14 @@ export async function inspectRailway(
     pieces,
     assets,
     scene: {
-      tracks: pieces.map(({ id, kind, x, y, z, rotation }) => ({
+      tracks: pieces.map(({ id, kind, x, y, z, rotation, station, signal, route, flipped, mirrored, polaritySwapped }) => ({
         id,
         kind,
         x,
         y,
         z,
         rotation,
+        station, signal, route, flipped, mirrored, polaritySwapped,
       })),
       scenery: assets.map(({ kind }) => kind),
     },
@@ -102,6 +103,7 @@ export async function applyRailwayEdit({
 }): Promise<AppliedRailwayEdit> {
   assertActive?.();
   const current = await inspectRailway(db, layoutId, sceneryKinds);
+  assertActive?.();
   if (command.kind === "tidyLayout") {
     const result = await tidyRailwayLayout({
       db,

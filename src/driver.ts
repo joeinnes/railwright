@@ -33,6 +33,7 @@ const signalMargin = 8;
 const serviceBrake = 80; // mm/s²
 
 export class Driver {
+  run?: import("./services.js").ServiceRun;
   operations: Operations = {};
   passengers = 0;
   dwell = 0;
@@ -73,6 +74,10 @@ export class Driver {
       this.stopError = Math.abs(station.distance);
       this.sinceStop = 0;
       this.dwell = 3;
+    }
+    if (this.dwell && !this.servedHere) {
+      this.dwell = 0;
+      this.served = undefined;
     }
     if (this.dwell) {
       this.throttle = 0;

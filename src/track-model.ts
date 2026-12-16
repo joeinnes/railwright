@@ -656,7 +656,7 @@ function routeCandidates(pieces: TrackPlacement[]) {
 
 // Follow the same connectors and switch choices as advanceTrain. The initial
 // partial path may be entered once more from its end on a complete circuit.
-function* routePaths(
+export function* routePaths(
   piece: TrackPlacement,
   pathIndex: number,
   direction: 1 | -1,
@@ -672,7 +672,7 @@ function* routePaths(
     if (!(length > 0)) return;
     const midpoint = travelled + direction * (0.5 - progress) * length;
     const active = pathIndex === getActivePathIndex(piece);
-    yield { piece, pathIndex, direction, midpoint, active };
+    yield { piece, pathIndex, direction, midpoint, active, length };
 
     travelled = midpoint + length / 2;
     const endpoint = direction === 1 ? path.at(-1)! : path[0];

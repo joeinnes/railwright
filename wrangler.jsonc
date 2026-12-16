@@ -9,6 +9,7 @@
   },
   "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }],
   "durable_objects": {
+    "code_update_strategy": { "mode": "immediate" },
     "bindings": [
       { "name": "JAZZ", "class_name": "JazzCore" },
       { "name": "JAZZ_BACKEND", "class_name": "JazzBackend" }

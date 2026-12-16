@@ -124,6 +124,7 @@ type TrackCanvasProps = {
   pieces: TrackPlacement[];
   trains: TrainPlacement[];
   myTrain?: TrainPlacement;
+  weather?: import("./service-drive.js").Weather;
   driver?: import("./driver.js").Driver;
   runningDirection?: 1 | -1;
   trainSpeed: number;
@@ -560,6 +561,7 @@ export function TrackCanvas({
   pieces,
   trains,
   myTrain,
+  weather,
   driver,
   runningDirection,
   trainSpeed,
@@ -800,6 +802,7 @@ export function TrackCanvas({
           pieces={visiblePieces}
           trains={trains}
           myTrain={myTrain}
+          weather={weather}
           driver={driver}
           runningDirection={runningDirection}
           trainSpeed={trainSpeed}

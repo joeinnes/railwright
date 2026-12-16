@@ -22,7 +22,7 @@ In a planner layout, place a train and choose **Ride along → Driver mode**. If
 - The dial shows actual speed. Its numbered marks match the boards. Short curves allow 2, large and climbing curves allow 4. The cab looks up to 720 mm along the selected route for a tighter limit or open end. Brake warnings are advisory.
 - Move the throttle to zero to coast. Applying the brake cuts power. Emergency applies full braking. Stop and close the throttle before reversing. Grades affect speed and freight accelerates more slowly than a tram.
 - Lamp switches on a headlight. Whistle, rail joints and engine sounds use local Web Audio. Mute silences them. Exit cab parks the train and returns to the original ride controls.
-- Cab controls stay local. Other players see movement interpolated along the rails between saved positions, up to half a second behind the latest update. Large jumps and disconnected moves snap to the received position. Gallery visitors use the original ride controls until they fork a layout.
+- Cab controls stay local. Other players see movement interpolated along the rails between saved positions, up to half a second behind the latest update. Large jumps and disconnected moves snap to the received position. Gallery visitors can drive published services directly. Their trains stay local.
 
 ## Signals and stations
 
@@ -33,6 +33,28 @@ Try three connected long straights. Put a station on the first, a signal on the 
 - Stop within 18 mm of a station for three simulation seconds to board six passengers. Within 3 mm, eight board. The departure whistle waits for a red hold to clear. Passenger totals last for the cab session.
 - Red means another engine or coach centre occupies the next block. Amber means the following block is occupied. Green means both are clear. Driver Mode brakes automatically for red and holds up to 8 mm short. Reapply power after the signal clears. Free Play remains manual.
 - Signals use the selected route and locally visible train positions. Network delays, simultaneous departures and crossing paths can still cause collisions. There is no central reservation system.
+
+## Scheduled services
+
+Name at least two stations, set the switches and choose **Services → New service** on a layout you own. Pick a direction and enter cumulative arrival times in seconds. The first stop starts at zero. Allow three seconds for boarding at each station. Each layout holds up to 12 services with 2–20 stops each. Repair disconnected routes before publishing.
+
+Start a service to move your train to the first platform. Wait for boarding, then drive to the next stop. Stop within 18 mm of the marker and wait for the passenger count to rise. The ticket averages points across stops for timing (50), precision (30) and smooth braking (20). Arrival time is measured when boarding begins. Missing a platform or leaving the route ends the run. Personal bests stay in this browser and are specific to the timetable and layout.
+
+Choose clear skies, rain or mist in the cab. Mute silences the ambience too. Classic engines emit steam in plan view. Publishing includes the timetable, and forks get independent copies.
+
+## WebMCP
+
+In a browser with WebMCP support, an external assistant can call `inspect_railway` to read the active scene, track IDs, stations, signals and services. Railwright runs without an embedded model or chat panel. Prior chat records are preserved.
+
+Use `edit_railway` with `kind: "plan"` to build track. Use the current track IDs in commands like these, one call per object.
+
+```jsonl
+{"kind":"setOperations","id":"track-a","station":"Oak Street"}
+{"kind":"setOperations","id":"track-b","station":"Park","signal":true}
+{"kind":"saveService","service":{"name":"Morning Express","direction":1,"stops":[{"pieceId":"track-a","seconds":0},{"pieceId":"track-b","seconds":8}]}}
+```
+
+Only the owner can save or remove services. Include the service ID to update a timetable or use `removeService` with its ID to delete it.
 
 ## Playing and editing
 
