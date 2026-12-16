@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import {
-  assertBrowserAiWebGpuLimits,
-  railwayResponseSchema,
   requestedJunctionConnection,
+  requestedLayeredLoopPiecesPerSide,
   requestedSceneryKinds,
   validateRailwayAiPlan,
   type RailwayAiCatalogue,
@@ -14,28 +13,6 @@ it("recognises a request to connect a straight to a loop using a junction", () =
     true,
   );
   expect(requestedJunctionConnection("add a straight and a junction")).toBe(false);
-});
-
-it("explains an insufficient WebGPU storage-buffer limit before loading the model", () => {
-  expect(() => assertBrowserAiWebGpuLimits(9)).toThrow(
-    "The in-browser Railway AI needs a WebGPU device with at least 10 storage buffers per shader stage; this browser provides 9. Use WebMCP with your agent instead.",
-  );
-  expect(() => assertBrowserAiWebGpuLimits(10)).not.toThrow();
-});
-
-it("builds an XGrammar-compatible action schema for an empty railway", () => {
-  const schema = JSON.parse(
-    railwayResponseSchema(
-      { trackKinds: ["straight-short"], sceneryKinds: ["tree"] },
-      { tracks: [], scenery: [] },
-    ),
-  ) as {
-    properties: {
-      actions: { items: { properties: { id: unknown } } };
-    };
-  };
-  expect(schema.properties.actions.items.properties.id).toEqual({ type: "string" });
-  expect(JSON.stringify(schema)).not.toContain("oneOf");
 });
 
 it("validates track replacements and removals against the current layout", () => {
@@ -138,4 +115,14 @@ it("accepts at most 100 track pieces and 20 scenery assets per request", () => {
   expect(() =>
     validateRailwayAiPlan({ ...plan, scenery: [...plan.scenery, "house"] }, catalogue),
   ).toThrow("Railway AI returned an invalid plan.");
+});
+
+it("recognises layered loop requests and caps the number of pieces per side", () => {
+  const request = (count: string) =>
+    requestedLayeredLoopPiecesPerSide(
+      `Build a loop with multiple layers and at least ${count} pieces on each side`,
+    );
+  expect(request("ten")).toBe(10);
+  expect(request("100")).toBe(46);
+  expect(requestedLayeredLoopPiecesPerSide("Build a flat loop")).toBeUndefined();
 });

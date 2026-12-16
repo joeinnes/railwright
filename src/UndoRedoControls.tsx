@@ -43,6 +43,7 @@ export function useRailwayHistory(
         reportError(error);
       },
     );
+    return task;
   };
   const undo = () => run("undo");
   const redo = () => run("redo");

@@ -1,17 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useDb } from "jazz-tools/react";
 import type { LandscapeAssetKind } from "./TrackCanvas.js";
 import { type RailwayAiCatalogue, type RailwayAiPlan } from "./browser-ai.js";
 import { applyRailwayEdit, inspectRailway, type RailwayEditCommand } from "./railway-ai-actions.js";
 import { TRACK_CATALOGUE } from "./track-model.js";
 
+import {
+  editOperations, hasOnlyKeys, operationSchemas, publicServices, type OperationProps,
+} from "./webmcp-operations.js";
+
 const TRACK_KINDS = TRACK_CATALOGUE.map(({ kind }) => kind);
 const ACTIVE_CONTEXT_ERROR = "WebMCP railway context is no longer active";
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const allowed = new Set(keys);
-  return Object.keys(value).every((key) => allowed.has(key));
-}
 
 function parseEditCommand(input: Record<string, unknown>): RailwayEditCommand {
   if (input.kind === "plan") {
@@ -51,7 +50,8 @@ export function RailwayWebMcp({
   actorId,
   sceneryKinds,
   onError,
-}: {
+  ...operations
+}: OperationProps & {
   layoutId?: string;
   joinCode?: string;
   actorId?: string;
@@ -59,13 +59,15 @@ export function RailwayWebMcp({
   onError(error: unknown): void;
 }) {
   const db = useDb();
-  const dbRef = useRef(db);
-  dbRef.current = db;
+  const operationsRef = useRef(operations);
+  useLayoutEffect(() => {
+    operationsRef.current = operations;
+  });
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
-  useEffect(() => {
-    const activeDb = dbRef.current;
+  useLayoutEffect(() => {
+    const activeDb = db;
     const modelContext = document.modelContext;
     if (!modelContext || !layoutId || !joinCode || !actorId) return;
     const catalogue: RailwayAiCatalogue = { trackKinds: TRACK_KINDS, sceneryKinds };
@@ -74,6 +76,11 @@ export function RailwayWebMcp({
       if (registration.signal.aborted || invocation?.aborted) {
         throw new Error(ACTIVE_CONTEXT_ERROR);
       }
+    };
+    // Jazz errors can include private row values. Only return controlled errors to tools.
+    const storageFailure = (signal: AbortSignal): never => {
+      assertActive(signal);
+      throw new Error("Could not complete the railway request. Inspect the layout and check your input.");
     };
     const trackKindSchema = { type: "string", enum: catalogue.trackKinds };
     const sceneryKindSchema = { type: "string", enum: catalogue.sceneryKinds };
@@ -88,6 +95,7 @@ export function RailwayWebMcp({
           type: "array",
           maxItems: 100,
           items: {
+            type: "object",
             oneOf: [
               {
                 type: "object",
@@ -121,15 +129,18 @@ export function RailwayWebMcp({
           name: "inspect_railway",
           title: "Inspect active railway",
           description:
-            "Returns the active wooden railway scene and the allowed track and scenery catalogues. Call this before editing so track action IDs are current.",
+            "Returns the active wooden railway scene with track stations, signals, selected routes, service timetables and the allowed track and scenery catalogues. Call this before editing so track action IDs are current.",
           inputSchema: { type: "object", additionalProperties: false, properties: {} },
           annotations: { readOnlyHint: true },
-          async execute(_input, { signal }) {
+          async execute(input, { signal }) {
+            if (!hasOnlyKeys(input, [])) throw new Error("Inspection accepts no arguments.");
             assertActive(signal);
-            const inspection = await inspectRailway(activeDb, layoutId, sceneryKinds);
+            const inspection = await inspectRailway(activeDb, layoutId, sceneryKinds)
+              .catch(() => storageFailure(signal));
             assertActive(signal);
             return {
               scene: inspection.scene,
+              services: publicServices(operationsRef.current.services ?? []),
               trackKinds: catalogue.trackKinds,
               sceneryKinds: catalogue.sceneryKinds,
             };
@@ -142,9 +153,11 @@ export function RailwayWebMcp({
           name: "edit_railway",
           title: "Edit active railway",
           description:
-            "Atomically edits the active wooden railway. Use kind=plan to add track/scenery or replace/remove current track IDs, kind=layeredLoop for a raised closed loop, kind=connectIsolatedStraightToLoop to join an isolated straight to a closed loop with a junction, or kind=tidyLayout to remove exact duplicate tracks and move scenery clear of rail.",
+            "Edits the active wooden railway. Use kind=plan to add track/scenery or replace/remove current track IDs, kind=layeredLoop for a raised closed loop, kind=connectIsolatedStraightToLoop to join an isolated straight to a closed loop with a junction, or kind=tidyLayout to remove exact duplicate tracks and move scenery clear of rail. Use setOperations for track stations and signals, saveService to create or update a timetable (12 maximum), or removeService to delete one by ID.",
           inputSchema: {
+            type: "object",
             oneOf: [
+              ...operationSchemas,
               {
                 type: "object",
                 additionalProperties: false,
@@ -175,10 +188,15 @@ export function RailwayWebMcp({
             ],
           },
           annotations: { readOnlyHint: false },
-          execute(input, { signal }) {
+          async execute(input, { signal }) {
             assertActive(signal);
+            if (input.kind === "setOperations" || input.kind === "saveService" || input.kind === "removeService") {
+              const result = await editOperations(input, operationsRef.current);
+              assertActive(signal);
+              return result;
+            }
             const command = parseEditCommand(input);
-            return applyRailwayEdit({
+            const result = await applyRailwayEdit({
               db: activeDb,
               layoutId,
               joinCode,
@@ -187,7 +205,9 @@ export function RailwayWebMcp({
               catalogue,
               command,
               assertActive: () => assertActive(signal),
-            });
+            }).catch(() => storageFailure(signal));
+            assertActive(signal);
+            return result;
           },
         },
         { signal: registration.signal },
@@ -195,7 +215,7 @@ export function RailwayWebMcp({
     ]).catch((error) => onErrorRef.current(error));
 
     return () => registration.abort();
-  }, [actorId, joinCode, layoutId, sceneryKinds]);
+  }, [db, actorId, joinCode, layoutId, sceneryKinds]);
 
   return null;
 }

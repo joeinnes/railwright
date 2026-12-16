@@ -1,0 +1,106 @@
+.services-trigger,
+.service-menu button {
+  border: 1px solid #bed0c3;
+  background: var(--paper, #fffdf7);
+  border-radius: 8px;
+  color: var(--pine, #145444);
+  cursor: pointer;
+  font: 700 13px system-ui;
+  padding: 8px 10px;
+}
+.service-menu {
+  width: min(520px, calc(100vw - 16px));
+  max-width: none;
+  max-height: 92dvh;
+  border: 1px solid #bdcaba;
+  border-radius: 16px;
+  background: var(--paper, #fffdf7);
+  color: #203930;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding: clamp(12px, 3vw, 24px);
+}
+.service-menu::backdrop {
+  background: #102f28a8;
+}
+.service-menu h2,
+.service-menu h3 {
+  font-family: Georgia, serif;
+  margin: 0;
+}
+.service-menu article {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #d4ddcf;
+}
+.service-menu header,
+.service-menu footer,
+.service-stop,
+.service-stop div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.service-menu header {
+  justify-content: space-between;
+}
+.service-menu footer {
+  margin-top: 12px;
+}
+.service-menu fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.service-menu label {
+  display: grid;
+  font-weight: 700;
+  font-size: 13px;
+  gap: 4px;
+  margin-top: 10px;
+  min-width: 0;
+}
+.service-menu input,
+.service-menu select {
+  border: 1px solid #90a698;
+  background: white;
+  color: inherit;
+  font: 400 16px system-ui;
+  min-width: 0;
+  width: 100%;
+  padding: 7px;
+  border-radius: 6px;
+}
+.service-stop {
+  align-items: end;
+  margin-bottom: 10px;
+  border-top: 1px solid #d4ddcf;
+}
+.service-stop label:first-child {
+  flex: 1 1 120px;
+}
+.service-stop label:nth-child(2) {
+  width: 88px;
+}
+.service-stop button {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+}
+.service-menu button.primary {
+  background: #145444;
+  color: white;
+}
+.service-menu button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.service-menu [role="alert"],
+.service-menu [role="status"] {
+  color: #983323;
+}
+.service-menu select:focus-visible {
+  outline: 3px solid #0f72a5;
+}

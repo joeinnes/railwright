@@ -94,10 +94,12 @@ export async function applyRailwayMutations({
   assets,
   mutations,
   transaction: supplied,
+  beforeCommit,
   hasTerrainWrite = false,
 }: {
   hasTerrainWrite?: boolean;
   transaction?: RailwayTransaction;
+  beforeCommit?: (createdTrackIds: string[]) => void;
   db: RailwayDb;
   layoutId: string;
   joinCode: string;
@@ -223,6 +225,7 @@ export async function applyRailwayMutations({
     }
 
     if (!tx && supplied && !hasTerrainWrite) await supplied.rollback();
+    if (tx) beforeCommit?.(createdTrackIds);
     const committed = await (tx ?? (hasTerrainWrite ? supplied : undefined))?.commit();
     if (committed) {
       const removed = mutations.filter((m) => m.type === "removeTrack").map((m) => m.id);

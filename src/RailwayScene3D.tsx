@@ -1,3 +1,5 @@
+import { validateService } from "./services.js";
+import { Atmosphere } from "./Atmosphere.js";
 import { OperationsScenery } from "./OperationsScenery.js";
 import { RemoteTrainMotion } from "./remote-train.js";
 import { DriverScenery } from "./DriverScenery.js";
@@ -49,6 +51,7 @@ type RailwayScene3DProps = {
   pieces: TrackPlacement[];
   trains: TrainPlacement[];
   myTrain?: TrainPlacement;
+  weather?: import("./service-drive.js").Weather;
   driver?: import("./driver.js").Driver;
   runningDirection?: 1 | -1;
   trainSpeed?: number;
@@ -178,6 +181,13 @@ function useContinuousTrain(
   const previousRunningDirection = useRef<1 | -1 | undefined>(undefined);
   const failureReported = useRef(false);
   useLayoutEffect(() => {
+    const run = driver?.run;
+    if (driver && run && !run.complete && !run.failure && validateService(run.service, pieces)) {
+      run.failure = "The layout changed and this service can no longer run.";
+      driver.speed = driver.throttle = 0;
+    }
+  }, [driver, pieces]);
+  useLayoutEffect(() => {
     if (driver) {
       visualTrain.current = driver.train;
       wasRunning.current = false;
@@ -231,7 +241,18 @@ function useContinuousTrain(
         if (otherTrains) {
           driver.operations = operationsAhead(driver.train, pieces, otherTrains());
         } else driver.operations = {};
-        driver.step(pieces, Math.min(delta, 0.05), onStop, onFailure);
+        const run = driver.run;
+        if (run?.complete || run?.failure) return;
+        const dt = Math.min(delta, 0.05);
+        driver.step(pieces, dt, onStop, train => {
+          if (run) run.failure = "Derailed above the speed limit.";
+          else onFailure?.(train);
+        });
+        if (run && !run.failure) run.tick(dt, driver);
+        if (run && (run.complete || run.failure)) {
+          driver.speed = driver.throttle = 0;
+          onStop?.(driver.train);
+        }
         visualTrain.current = driver.train;
       }
       return;
@@ -877,6 +898,7 @@ function SceneContents(props: RailwayScene3DProps) {
     <>
       <CanvasMetadata {...props} modelsReady={true} />
       <color attach="background" args={[night ? "#132139" : "#d6ecf1"]} />
+      <Atmosphere train={visualTrain} pieces={props.pieces} weather={props.weather ?? "clear"} ride={props.viewMode === "ride"} />
       <fog attach="fog" args={[night ? "#132139" : "#d6ecf1", 900, 2400]} />
       <hemisphereLight args={[night ? "#8db8ff" : "#fff7e6", "#ba9981", night ? 1 : 1.75]} />
       <directionalLight intensity={night ? 1.1 : 2.4} position={[350, 650, 250]} />

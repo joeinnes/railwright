@@ -1,3 +1,7 @@
+import { DriverCab } from "./DriverCab.js";
+import type { Driver } from "./driver.js";
+import { serviceDriver, type Weather } from "./service-drive.js";
+import { ServiceMenu } from "./ServiceMenu.js";
 import { useMemo, useState } from "react";
 import { useAll, useDb } from "jazz-tools/react";
 import { app, type Layout } from "../railway.js";
@@ -192,7 +196,7 @@ export function GalleryPage({
                 Fork layout
               </button>
             </div>
-            <GuestRailway key={id + current.published_at} scene={played} />
+            <GuestRailway key={id + current.published_at} scene={played} scope={"gallery:" + id} />
           </>
         )}
       </div>
@@ -200,7 +204,9 @@ export function GalleryPage({
   );
 }
 
-function GuestRailway({ scene }: { scene: Scene }) {
+function GuestRailway({ scene, scope }: { scene: Scene; scope: string }) {
+  const [driver,setDriver] = useState<Driver>();
+  const [weather,setWeather] = useState<Weather>("clear");
   const [train, setTrain] = useState(() => placeTrain(scene.pieces[0]));
   const [speed, setSpeed] = useState(0);
   const [ride, setRide] = useState(false);
@@ -219,6 +225,19 @@ function GuestRailway({ scene }: { scene: Scene }) {
   }
   return (
     <>
+      {!driver && !!scene.services?.length && <section className="guest-services">
+        <h2>Scheduled services</h2>
+        {scene.services.map(service => <p key={service.id}><b>{service.name}</b> · {service.stops.map(stop => scene.pieces[Number(stop.pieceId)]?.station).join(" → ")}</p>)}
+        <ServiceMenu guest scope={scope} pieces={scene.pieces} services={scene.services} start={service => {
+          const cab = serviceDriver(service, scene.pieces);
+          setSpeed(0);
+          setTrain(cab.train);
+          setDriver(cab);
+          setDerailed(false);
+          setRide(true);
+        }} />
+      </section>}
+      {!driver && <>
       <div className="gallery-actions">
         <PlanTrainControls speed={speed} onSpeedChange={setSpeed} />
         <button onClick={() => setRide(!ride)}>{ride ? "Plan view" : "Ride along"}</button>
@@ -231,9 +250,18 @@ function GuestRailway({ scene }: { scene: Scene }) {
             ? "Ride along with your own train."
             : "Select track to move your train. Drag the ground to pan."}
       </p>
-      <section className="canvas-region guest-scene">
+      </>}
+      <section className={"canvas-region guest-scene" + (driver ? " guest-driving" : "")}>
+        {driver && <DriverCab driver={driver} scope={scope} pieces={scene.pieces} weather={weather}
+          setWeather={setWeather} exit={() => {
+            setDriver(undefined);
+            stop(driver.train);
+            setRide(false);
+          }} />}
         <TrackCanvas
           {...scene}
+          driver={driver}
+          weather={weather}
           playOnly
           trains={[train]}
           myTrain={train}

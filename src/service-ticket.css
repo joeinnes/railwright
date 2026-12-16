@@ -1,0 +1,74 @@
+.service-ticket {
+  color: #203930;
+  background: #fff8df;
+  border: 2px solid #c29b5b;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 4px #fff8df,
+    inset 0 0 0 5px #ddc691;
+  width: min(510px, calc(100vw - 16px));
+  max-width: none;
+  max-height: 92dvh;
+  padding: clamp(14px, 4vw, 26px);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.service-ticket::backdrop {
+  background: #122720b0;
+}
+.service-ticket header {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+  font-weight: 800;
+}
+.service-ticket h2 {
+  font:
+    700 28px Georgia,
+    serif;
+  margin: 10px 0;
+}
+.service-ticket [role="alert"] {
+  color: #922c1b;
+  font-weight: 700;
+}
+.ticket-score {
+  border-block: 2px dashed #b99f69;
+  padding: 12px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ticket-score strong {
+  font-size: 24px;
+}
+.service-ticket table {
+  width: 100%;
+  font-size: clamp(11px, 3vw, 14px);
+  border-collapse: collapse;
+}
+.service-ticket th,
+.service-ticket td {
+  padding: 7px 2px;
+  text-align: right;
+  border-bottom: 1px solid #dfd2ae;
+  white-space: nowrap;
+}
+.service-ticket th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.service-ticket button {
+  margin-top: 20px;
+  width: 100%;
+  padding: 11px;
+  border: none;
+  border-radius: 8px;
+  background: #145444;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
