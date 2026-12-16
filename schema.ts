@@ -74,6 +74,8 @@ export const schema = s.defineSchema({
       rotation: s.int(),
       flipped: s.boolean().optional(),
       route: s.int().optional(),
+      signal: s.boolean().optional(),
+      station: s.string().optional(),
       owner_id: s.uuid(),
     },
     { layout: s.rel("layouts", "layoutId") },

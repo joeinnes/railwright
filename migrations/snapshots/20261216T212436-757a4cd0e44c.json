@@ -1,0 +1,555 @@
+{
+  "aiRequests": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "requested_by",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "agent_id",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "prompt",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "response",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "status",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "created_at",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "editions": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "scene",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "gallery": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "name",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "forked_from",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "published_at",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "pieces",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "scenery",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "diagram",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "landscapeAssets": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "kind",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "x",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "y",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "rotation",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "owner_id",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "layoutAccess": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "user_id",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "layoutMembers": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "user_id",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "display_name",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "last_seen_at",
+        "nullable": true
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "layouts": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "name",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "owner_id",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "updated_at",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Boolean"
+        },
+        "name": "public",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "forked_from",
+        "nullable": true
+      }
+    ]
+  },
+  "terrainCells": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "grid_x",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "grid_y",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "material",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "owner_id",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "trackPieces": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "kind",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Double"
+        },
+        "name": "x",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Double"
+        },
+        "name": "y",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "z",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "rotation",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Boolean"
+        },
+        "name": "flipped",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "route",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Boolean"
+        },
+        "name": "signal",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "station",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "owner_id",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  },
+  "trains": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "layoutId",
+        "nullable": false,
+        "references": "layouts"
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "join_code",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "track_piece_id",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "path_index",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "progress",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Integer"
+        },
+        "name": "direction",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Uuid"
+        },
+        "name": "owner_id",
+        "nullable": false
+      }
+    ],
+    "relations": {
+      "layout": {
+        "kind": "forward",
+        "table": "layouts",
+        "column": "layoutId"
+      }
+    }
+  }
+}

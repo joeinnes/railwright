@@ -1803,3 +1803,36 @@ button:active:not(:disabled) {
     max-height: calc(100dvh - 64px);
   }
 }
+
+.piece-toolbar .station-trigger {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.piece-toolbar :is(.station-trigger, [aria-label="Block signal"])[aria-pressed="true"],
+.piece-toolbar .station-editor .save-station {
+  background: var(--pine);
+  color: white;
+}
+.station-editor {
+  color: var(--pine);
+  background: #fffbef;
+  border: 1px solid #c5b68e;
+  border-radius: 18px;
+  width: min(390px, 90vw);
+  padding: 22px;
+  white-space: normal;
+}
+.station-editor::backdrop { background: #122e2980; }
+.station-editor label { font: 700 22px Georgia, serif; }
+.station-editor input {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #a4b8a6;
+  border-radius: 8px;
+  font: 16px system-ui;
+}
+.station-editor p { font: 14px/1.5 system-ui; }
+.station-editor form > div { display: flex; gap: 6px; justify-content: end; flex-wrap: wrap; }

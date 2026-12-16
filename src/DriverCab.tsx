@@ -49,6 +49,30 @@ export function DriverCab({
     next !== undefined &&
     d.speed > rate(next) &&
     ahead < d.speed * 1.2 + (d.speed ** 2 - rate(next) ** 2) / 160;
+  const { station, signal } = d.operations;
+  const red = signal?.aspect === "red";
+  const stopAdvice = d.dwell
+    ? "Boarding · " +
+      Math.ceil(d.dwell) +
+      " s · " +
+      Math.round(d.stopError) +
+      " mm off"
+    : d.servedHere
+      ? d.signalHold
+        ? "Awaiting signal"
+        : d.stopError <= 3
+          ? "Precise stop · +8"
+          : "Ready · +6"
+      : station && d.atPlatform
+        ? Math.abs(station.distance) < 0.5
+          ? "On target · stop"
+          : Math.round(Math.abs(station.distance)) +
+            " mm " +
+            (station.distance < 0 ? "past" : "short") +
+            " · stop"
+        : station
+          ? Math.ceil(station.distance) + " mm · stop within 18 mm"
+          : "No stop ahead";
   const angle = (v: number) => -125 + 250 * Math.sqrt(v / rate(5));
   return (
     <section
@@ -56,6 +80,33 @@ export function DriverCab({
       className="driver-cab"
       onClick={() => refresh()}
     >
+      <div className="driver-service">
+        <div>
+          <strong title={station?.name}>
+            {station?.name || "Next station"}
+          </strong>
+          <span>{stopAdvice}</span>
+        </div>
+        {signal && (
+          <div className="driver-signal" data-aspect={signal.aspect}>
+            <strong>
+              {signal.aspect} · {Math.ceil(signal.distance)} mm
+            </strong>
+            <span>
+              {d.signalHold
+                ? "Held at red"
+                : d.signalBrake
+                  ? "Auto braking"
+                  : red
+                    ? "Stop ahead"
+                    : signal.aspect === "amber"
+                      ? "Caution"
+                      : "Proceed"}
+            </span>
+          </div>
+        )}
+        <output aria-label="Passengers boarded">{d.passengers} aboard</output>
+      </div>
       <div className="driver-dial">
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
           {[0, 1, 2, 3, 4, 5].map((n) => (
@@ -85,21 +136,29 @@ export function DriverCab({
         <div>
           {warning
             ? "Brake now"
-            : next === undefined
-              ? "Clear ahead"
-              : next === 0
-                ? "End of line"
-                : "Limit " + next + " ahead"}
+            : red
+              ? d.signalHold
+                ? "Held at red"
+                : d.signalBrake
+                  ? "Auto braking"
+                  : "Red ahead"
+              : next === undefined
+                ? "Clear ahead"
+                : next === 0
+                  ? "End of line"
+                  : "Limit " + next + " ahead"}
           <small>
             {next !== undefined
               ? Math.ceil(ahead) + " mm · " + (next || "Stop")
-              : d.brake
-                ? "Braking"
-                : d.throttle
-                  ? "Power"
-                  : d.speed
-                    ? "Coasting"
-                    : "Ready"}
+              : d.dwell
+                ? "Boarding"
+                : d.brake
+                  ? "Braking"
+                  : d.throttle
+                    ? "Power"
+                    : d.speed
+                      ? "Coasting"
+                      : "Ready"}
           </small>
         </div>
       </div>
@@ -112,6 +171,7 @@ export function DriverCab({
               aria-label={k === "brake" ? "Brake" : "Power"}
               min={0}
               max={5}
+              disabled={k === "throttle" && (!!d.dwell || d.signalHold)}
               value={d[k]}
               onChange={(e) => {
                 d[k] = +e.target.value;
@@ -124,7 +184,7 @@ export function DriverCab({
       </div>
       <div className="driver-buttons">
         <button
-          disabled={!!(d.speed || d.throttle)}
+          disabled={!!(d.speed || d.throttle || d.dwell)}
           onClick={() => d.turn(pieces)}
         >
           {d.reverse ? "Forward" : "Reverse"}

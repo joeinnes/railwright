@@ -21,7 +21,7 @@ const globalWrite = { tier: "global" as const };
 // Serialize only geometry. Never copy a Jazz row, invite, member or train into a publication.
 export function encodeScene({ pieces, assets, terrain }: Scene) {
   return JSON.stringify({
-    pieces: pieces.map(({ kind, x, y, z, rotation, flipped, mirrored, polaritySwapped, route }) => [
+    pieces: pieces.map(({ kind, x, y, z, rotation, flipped, mirrored, polaritySwapped, route, signal, station }) => [
       kind,
       x,
       y,
@@ -31,6 +31,8 @@ export function encodeScene({ pieces, assets, terrain }: Scene) {
       !!mirrored,
       !!polaritySwapped,
       route ?? 0,
+      !!signal,
+      station ?? "",
     ]),
     assets: assets.map(({ kind, x, y, rotation }) => [kind, x, y, rotation]),
     terrain: terrain.map(({ gridX, gridY, material }) => [gridX, gridY, material]),
@@ -52,12 +54,13 @@ export function decodeScene(text: string, scenery: string[], materials: string[]
   );
   return {
     pieces: raw.pieces.map((row: unknown[], i: number) => {
-      const [kind, x, y, z, rotation, flipped, mirrored, polaritySwapped, route] =
+      const [kind, x, y, z, rotation, flipped, mirrored, polaritySwapped, route, signal = false, station = ""] =
         row as TrackPlacementTuple;
       const def = TRACK_CATALOGUE.find((d) => d.kind === kind);
       valid(
         !!def &&
           [x, y, z, rotation].every(coordinate) &&
+          typeof signal === "boolean" && typeof station === "string" && station.length <= 32 &&
           z >= 0 &&
           Number.isInteger(route) &&
           route >= 0 &&
@@ -75,6 +78,8 @@ export function decodeScene(text: string, scenery: string[], materials: string[]
         mirrored,
         polaritySwapped,
         route,
+        signal,
+        station: station || undefined,
       };
     }),
     assets: raw.assets.map(
@@ -107,6 +112,8 @@ type TrackPlacementTuple = [
   boolean,
   boolean,
   number,
+  boolean?,
+  string?,
 ];
 
 // Keep the list light even when the published table is large.

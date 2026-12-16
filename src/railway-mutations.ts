@@ -124,6 +124,8 @@ export async function applyRailwayMutations({
           z: Math.max(0, Math.round(placement.z)),
           rotation: Math.round(placement.rotation),
           flipped: placement.flipped ?? false,
+          signal: placement.signal ?? null,
+          station: placement.station ?? null,
           route: encodePieceOptions({ ...placement, id: "" }),
           owner_id: actorId,
         });
@@ -143,7 +145,9 @@ export async function applyRailwayMutations({
         const placement = mutation.placement;
         // Sending the whole stale placement can undo an independent edit to this piece.
         const previous = nextPieces[index];
-        const changes: Partial<Omit<TrackPlacement, "id" | "mirrored" | "polaritySwapped">> = {};
+        const changes: Partial<TrackPieceRow> = {};
+        if (!!previous.signal !== !!placement.signal) changes.signal = placement.signal ?? false;
+        if (previous.station !== placement.station) changes.station = placement.station ?? null;
         if (previous.kind !== placement.kind) changes.kind = placement.kind;
         if (previous.x !== placement.x) changes.x = placement.x;
         if (previous.y !== placement.y) changes.y = placement.y;
@@ -258,6 +262,8 @@ export function tidyRailwayLayout({
       piece.mirrored ?? false,
       piece.polaritySwapped ?? false,
       piece.route ?? 0,
+      !!piece.signal,
+      piece.station ?? "",
     ].join(":");
     if (!seenPlacements.has(key)) {
       seenPlacements.add(key);

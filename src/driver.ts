@@ -23,7 +23,72 @@ export function velocity(
   return result;
 }
 
+type Operations = {
+  signal?: { id: string; aspect: "red" | "amber" | "green"; distance: number };
+  station?: { id: string; name: string; distance: number };
+};
+
+const platformRadius = 18;
+const signalMargin = 8;
+const serviceBrake = 80; // mm/s²
+
 export class Driver {
+  operations: Operations = {};
+  passengers = 0;
+  dwell = 0;
+  stopError = 0;
+  signalBrake = false;
+  signalHold = false;
+  private served?: string;
+  private sinceStop = 0;
+  private whistlePending = false;
+
+  get atPlatform() {
+    const station = this.operations.station;
+    return !!station && Math.abs(station.distance) <= platformRadius;
+  }
+
+  get servedHere() {
+    return this.atPlatform && this.served === this.operations.station?.id;
+  }
+
+  private board(dt: number) {
+    const station = this.operations.station;
+    if (
+      this.sinceStop > 2 * platformRadius ||
+      (station &&
+        station.id === this.served &&
+        station.distance > 2 * platformRadius)
+    ) {
+      this.served = undefined;
+    }
+    if (
+      !this.speed &&
+      !this.dwell &&
+      station &&
+      this.atPlatform &&
+      !this.servedHere
+    ) {
+      this.served = station.id;
+      this.stopError = Math.abs(station.distance);
+      this.sinceStop = 0;
+      this.dwell = 3;
+    }
+    if (this.dwell) {
+      this.throttle = 0;
+      this.dwell = Math.max(0, this.dwell - dt);
+      if (this.dwell < 1e-8) {
+        this.dwell = 0;
+        this.passengers += this.stopError <= 3 ? 8 : 6;
+        this.whistlePending = true;
+      }
+    }
+    if (this.whistlePending && !this.signalHold) {
+      this.whistlePending = false;
+      this.whistle();
+    }
+  }
+
   speed = 0;
   throttle = 0;
   brake = 0;
@@ -40,7 +105,7 @@ export class Driver {
     this.route = driverRoute(this.train, pieces);
   }
   turn(pieces: TrackPlacement[]) {
-    if (this.speed || this.throttle) return;
+    if (this.speed || this.throttle || this.dwell) return;
     this.reverse = !this.reverse;
     this.train = {
       ...this.train,
@@ -55,7 +120,7 @@ export class Driver {
   enable() {
     if (!window.AudioContext) return;
     try {
-      const context = this.sound ??= new AudioContext();
+      const context = (this.sound ??= new AudioContext());
       // Leaving the cab can close a context while autoplay permission is pending.
       void context.resume().catch(() => {
         if (this.sound === context) this.mute();
@@ -98,6 +163,16 @@ export class Driver {
     fail?: (train: TrainPlacement) => void,
   ) {
     if (this.failed) return;
+    const signal = this.operations.signal;
+    const clearance =
+      signal?.aspect === "red"
+        ? Math.max(0, signal.distance - signalMargin)
+        : Infinity;
+    this.signalHold = clearance <= 0.01 && this.speed === 0;
+    this.signalBrake = false;
+    this.board(dt);
+    if (this.signalHold) this.throttle = 0;
+    if (this.signalHold || this.dwell) return;
     const prev = this.train;
     const mass =
       prev.style === "freight" ? 1.5 : prev.style === "tram" ? 0.8 : 1;
@@ -110,7 +185,27 @@ export class Driver {
       mass,
       dt,
     );
-    const travel = ((old + this.speed) * dt) / 2;
+    // Leave enough space after this frame for a full stop at service deceleration.
+    // (old + v) * dt / 2 + v² / (2a) <= clearance
+    const half = (serviceBrake * dt) / 2;
+    const safeSpeed = Math.max(
+      0,
+      Math.sqrt(
+        Math.max(0, half ** 2 + 2 * serviceBrake * clearance - 2 * half * old),
+      ) - half,
+    );
+    if (this.speed > safeSpeed) {
+      this.signalBrake = true;
+      this.speed = safeSpeed;
+    }
+    // A signal may have turned red within stopping distance since the last frame.
+    const travel = Math.min(clearance, ((old + this.speed) * dt) / 2);
+    if (clearance - travel <= 0.01) {
+      this.signalHold = true;
+      this.speed = this.throttle = 0;
+    }
+    this.sinceStop += travel;
+    if (!travel && old) save?.(this.train);
     if (!travel) return;
     this.train = advanceTrain(prev, pieces, travel);
     if (prev.pieceId !== this.train.pieceId) {
