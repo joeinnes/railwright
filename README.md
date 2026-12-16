@@ -15,6 +15,15 @@ npm run dev
 
 Choose **Build village loop** on an empty board or add individual pieces from the parts box. Place a train, choose its style and select **Ride along**. The set selector changes the local appearance of the same railway. The models and thumbnails are built in Three.js from the designs in [workshop.ts](src/workshop.ts).
 
+## Driver mode
+
+In a planner layout, place a train and choose **Ride along → Driver mode**. If the train is moving, use **Stop for cab** first. The village loop is a good first run. Set power to 3, listen for joints and try braking to a stop. The loop's boards read 4. At 5 you have time to brake before the train exceeds the limit.
+
+- The dial shows actual speed. Its numbered marks match the boards. Short curves allow 2, large and climbing curves allow 4. The cab looks up to 720 mm along the selected route for a tighter limit or open end. Brake warnings are advisory.
+- Move the throttle to zero to coast. Applying the brake cuts power. Emergency applies full braking. Stop and close the throttle before reversing. Grades affect speed and freight accelerates more slowly than a tram.
+- Lamp switches on a headlight. Whistle, rail joints and engine sounds use local Web Audio. Mute silences them. Exit cab parks the train and returns to the original ride controls.
+- Cab controls stay local. Other players receive parked position snapshots about twice per simulation second and at stops, so motion can look stepped. Gallery visitors use the original ride controls until they fork a layout.
+
 ## Playing and editing
 
 After placing a train, use **Start**, **Stop** and **Speed** in plan view. **Ride along** shares the same speed setting. On phones the parts drawer closes when you first ride. Use **Show parts** or **Hide parts** to change it independently in each view. Find the lighthouse under **Landscape → Other**.

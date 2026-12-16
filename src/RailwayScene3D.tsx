@@ -1,3 +1,4 @@
+import { DriverScenery } from "./DriverScenery.js";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   getActivePathIndex,
   getRideCameraPose,
   getTrackSupportPosts,
+  driverRoute,
   getTrainFailure,
   advanceTrain,
   hasTrainPath,
@@ -43,6 +45,7 @@ type RailwayScene3DProps = {
   pieces: TrackPlacement[];
   trains: TrainPlacement[];
   myTrain?: TrainPlacement;
+  driver?: import("./driver.js").Driver;
   runningDirection?: 1 | -1;
   trainSpeed?: number;
   trainFailure?: "derailed";
@@ -163,12 +166,21 @@ function useContinuousTrain(
   onStop?: (train: TrainPlacement) => void,
   onFailure?: (train: TrainPlacement) => void,
   onPathMissing?: (missing: boolean) => void,
+  driver?: import("./driver.js").Driver,
 ) {
   const visualTrain = useRef<TrainPlacement | undefined>(undefined);
   const wasRunning = useRef(false);
   const previousRunningDirection = useRef<1 | -1 | undefined>(undefined);
   const failureReported = useRef(false);
   useLayoutEffect(() => {
+    if (driver) {
+      visualTrain.current = driver.train;
+      wasRunning.current = false;
+      previousRunningDirection.current = undefined;
+      onPathMissing?.(!hasTrainPath(driver.train, pieces));
+      driver.route = driverRoute(driver.train, pieces);
+      return;
+    }
     if (visualTrain.current?.id !== train?.id) {
       visualTrain.current = undefined;
       previousRunningDirection.current = undefined;
@@ -207,8 +219,15 @@ function useContinuousTrain(
       previousRunningDirection.current = runningDirection;
       failureReported.current = false;
     }
-  }, [onStop, runningDirection, train, pieces, onPathMissing]);
+  }, [onStop, runningDirection, train, pieces, onPathMissing, driver]);
   useFrame((_, delta) => {
+    if (driver) {
+      if (hasTrainPath(driver.train, pieces)) {
+        driver.step(pieces, Math.min(delta, 0.05), onStop, onFailure);
+        visualTrain.current = driver.train;
+      }
+      return;
+    }
     if (!runningDirection || !visualTrain.current || !hasTrainPath(visualTrain.current, pieces)) return;
     if (getTrainFailure(visualTrain.current, pieces, trainSpeed)) {
       if (!failureReported.current) {
@@ -821,6 +840,7 @@ function SceneContents(props: RailwayScene3DProps) {
     props.onTrainMove,
     props.onTrainFailure,
     props.onPathMissing,
+    props.driver,
   );
   const night = useContext(FinishContext) === "night";
   const firstRemoteTrainId = props.trains.find(({ id }) => id !== props.myTrain?.id)?.id;
@@ -833,6 +853,7 @@ function SceneContents(props: RailwayScene3DProps) {
       <hemisphereLight args={[night ? "#8db8ff" : "#fff7e6", "#ba9981", night ? 1 : 1.75]} />
       <directionalLight intensity={night ? 1.1 : 2.4} position={[350, 650, 250]} />
       <SceneCamera {...props} visualTrain={visualTrain} />
+      {props.driver && <DriverScenery pieces={props.pieces} driver={props.driver} />}
       <ProceduralGround view={props.view} />
       {props.terrain.map((cell) => (
         <mesh

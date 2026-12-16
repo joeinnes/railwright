@@ -615,14 +615,47 @@ function findPathConnection(piece: TrackPlacement, endpoint: Point3, pieces: Tra
     | undefined;
 }
 
+export function speedLimit(kind?: TrackPlacement["kind"]) {
+  if (kind === "curve-short") return 2;
+  if (kind === "curve-large" || kind === "curve-ascending") return 4;
+  return 5;
+}
+
+// Walk the selected route, measuring distance to the next tighter limit or buffer.
+export function driverRoute(train: TrainPlacement, pieces: TrackPlacement[]) {
+  let piece = trainPiece(train, pieces);
+  if (!piece) return;
+  const limit = speedLimit(piece.kind);
+  let { pathIndex, direction, progress } = train;
+  let ahead = 0;
+  let grade = 0;
+  while (ahead < 720) {
+    const path = getWorldPaths(piece)[pathIndex];
+    const length = path.slice(1).reduce((sum, pt, i) => sum + distance(pt, path[i]), 0);
+    if (!length) break;
+    if (piece.id === train.pieceId && ahead === 0) {
+      grade = direction * (path.at(-1)!.z - path[0].z) / length;
+    }
+    ahead += length * (direction === 1 ? 1 - progress : progress);
+    if (ahead > 720) break;
+    const connection = findPathConnection(piece, direction === 1 ? path.at(-1)! : path[0], pieces);
+    if (!connection) return { limit, grade, next: 0, ahead };
+    piece = connection.piece;
+    const next = speedLimit(piece.kind);
+    if (next < limit) return { limit, grade, next, ahead };
+    ({ pathIndex, direction } = connection.match);
+    progress = direction === 1 ? 0 : 1;
+  }
+  return { limit, grade, next: undefined, ahead: Infinity };
+}
+
 export function getTrainFailure(
   train: TrainPlacement,
   pieces: TrackPlacement[],
   speed: number,
 ): "derailed" | undefined {
   const kind = pieces.find(({ id }) => id === train.pieceId)?.kind;
-  if (kind === "curve-short" && speed > 2) return "derailed";
-  if ((kind === "curve-large" || kind === "curve-ascending") && speed > 4) return "derailed";
+  if (kind && speed > speedLimit(kind)) return "derailed";
 }
 
 function distance(a: Point3, b: Point3): number {

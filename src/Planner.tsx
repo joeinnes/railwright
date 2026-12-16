@@ -1,3 +1,5 @@
+import { Driver } from "./driver.js";
+import { DriverCab } from "./DriverCab.js";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useDb } from "jazz-tools/react";
 import { app, type LandscapeAssetRow, type TerrainCellRow } from "../railway.js";
@@ -284,6 +286,9 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
   const trains = useMemo(() => trainRows.map(trainPlacementFromRow), [trainRows]);
   const myTrain = trains.find(({ ownerId: trainOwnerId }) => trainOwnerId === ownerId);
   const [livePathMissing, setLivePathMissing] = useState(false);
+  const [cab, setCab] = useState<Driver>();
+  const driver = viewMode === "ride" && !inGallery && myTrain && cab?.train.id === myTrain.id ? cab : undefined;
+  useEffect(() => { if (!driver) setCab(undefined); }, [driver]);
   const trainReady = myTrain && hasTrainPath(myTrain, pieces) && !livePathMissing;
   useEffect(() => {
     if (!trainReady) setViewMode("plan");
@@ -661,6 +666,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               pieces={pieces}
               trains={trains}
               myTrain={myTrain}
+              driver={driver}
               runningDirection={runningDirection}
               trainSpeed={trainSpeed}
               trainFailure={trainFailure}
@@ -672,7 +678,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
               selectedId={selectedId}
               onSelect={setSelectedId}
               onMove={updatePiece}
-              onTrainMove={checkpointTrain}
+              onTrainMove={driver ? (train) => checkpointTrain(train, 0, 1, false) : checkpointTrain}
               onPathMissing={setLivePathMissing}
               onTrainFailure={(train) => {
                 derailedTrain.current = train;
@@ -784,39 +790,55 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                 <PlanTrainControls speed={trainSpeed} onSpeedChange={setTrainMotion} />
               )}
             </div>
-            {viewMode === "ride" && (
-              <div className="train-throttle">
-                <button
-                  type="button"
-                  className="train-turn-around"
-                  aria-label="Turn around"
-                  disabled={!trainReady}
-                  onClick={() => setTrainMotion(trainSpeed, trainDirection === 1 ? -1 : 1)}
-                >
-                  Turn around
-                </button>
-                <span className="train-throttle-title">Throttle</span>
-                <output>{trainSpeed} / 5</output>
-                <span className="train-throttle-control">
-                  <input
-                    type="range"
-                    aria-label="Train throttle"
-                    aria-valuetext={`Speed ${trainSpeed} of 5`}
-                    min="0"
-                    max="5"
-                    step="1"
-                    value={trainSpeed}
-                    onChange={(event) => {
-                      setTrainMotion(Number(event.currentTarget.value));
-                    }}
-                  />
-                  <span className="train-throttle-ticks" aria-hidden="true">
-                    {[5, 4, 3, 2, 1, 0].map((speed) => (
-                      <span key={speed}>{speed}</span>
-                    ))}
+            {driver ? (
+              <DriverCab driver={driver} pieces={pieces} exit={() => {
+                if (hasTrainPath(driver.train, pieces)) checkpointTrain(driver.train, 0, 1, false);
+                setCab(undefined);
+              }} />
+            ) : viewMode === "ride" && (
+              <>
+                <button className="driver-entry" onClick={() => {
+                  if (!myTrain) return;
+                  if (trainSpeed) { setTrainMotion(0); return; }
+                  const next = new Driver(myTrain, pieces);
+                  next.enable();
+                  setCab(next);
+                  setTrainFailure(undefined);
+                  setRidePartsOpen(false);
+                }}>{trainSpeed ? "Stop for cab" : "Driver mode"}</button>
+                <div className="train-throttle">
+                  <button
+                    type="button"
+                    className="train-turn-around"
+                    aria-label="Turn around"
+                    disabled={!trainReady}
+                    onClick={() => setTrainMotion(trainSpeed, trainDirection === 1 ? -1 : 1)}
+                  >
+                    Turn around
+                  </button>
+                  <span className="train-throttle-title">Throttle</span>
+                  <output>{trainSpeed} / 5</output>
+                  <span className="train-throttle-control">
+                    <input
+                      type="range"
+                      aria-label="Train throttle"
+                      aria-valuetext={`Speed ${trainSpeed} of 5`}
+                      min="0"
+                      max="5"
+                      step="1"
+                      value={trainSpeed}
+                      onChange={(event) => {
+                        setTrainMotion(Number(event.currentTarget.value));
+                      }}
+                    />
+                    <span className="train-throttle-ticks" aria-hidden="true">
+                      {[5, 4, 3, 2, 1, 0].map((speed) => (
+                        <span key={speed}>{speed}</span>
+                      ))}
+                    </span>
                   </span>
-                </span>
-              </div>
+                </div>
+              </>
             )}
             {myTrain && !trainReady && (
               <div className="train-failure" role="status">
