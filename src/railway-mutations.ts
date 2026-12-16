@@ -1,3 +1,4 @@
+import { pendingTrackRemovals } from "./pending-track-removals.js";
 import type { JazzClient } from "jazz-tools/react";
 import { app, type TrackPieceRow } from "../railway.js";
 import type { LandscapeAssetKind, LandscapeAssetPlacement } from "./TrackCanvas.js";
@@ -223,6 +224,13 @@ export async function applyRailwayMutations({
 
     if (!tx && supplied && !hasTerrainWrite) await supplied.rollback();
     const committed = await (tx ?? (hasTerrainWrite ? supplied : undefined))?.commit();
+    if (committed) {
+      const removed = mutations.filter((m) => m.type === "removeTrack").map((m) => m.id);
+      const restored = mutations.filter((m) => m.type === "restoreTrack").map((m) => m.row.id);
+      if (removed.length || restored.length) {
+        pendingTrackRemovals(db).track(removed, restored, committed.wait({ tier: "global" }));
+      }
+    }
     return { committed, pieces: nextPieces, assets: nextAssets, createdTrackIds };
   } catch (error) {
     try {

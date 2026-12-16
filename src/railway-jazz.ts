@@ -1,3 +1,4 @@
+import { useVisibleTrackRows } from "./pending-track-removals.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type JazzClientConfig, type JazzUser } from "jazz-tools";
 import { useAll, useDb, useJazzSession } from "jazz-tools/react";
@@ -114,7 +115,7 @@ export function useRailwaySceneRows(
 
   return {
     ready: Boolean(layoutId && pieces.data && assets.data && terrain.data && trains.data),
-    pieces: pieces.data ?? [],
+    pieces: useVisibleTrackRows(pieces.db, pieces.data) ?? [],
     trains: trains.data ?? [],
     terrain: terrain.data ?? [],
     assets: assets.data ?? [],
