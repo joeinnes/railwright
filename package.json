@@ -8,12 +8,16 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run generate && npm run typecheck && vite build",
     "test": "npm run typecheck && vitest run --config vitest.config.ts && vitest run --config vitest.config.browser.ts && npm run test:sharing",
-    "test:sharing": "tsx tests/sharing.mjs && tsx tests/undo-sharing.mjs && tsx tests/gallery.mjs && tsx tests/operations.mjs && tsx tests/services.mjs",
+    "test:sharing": "tsx tests/sharing.mjs && tsx tests/undo-sharing.mjs && tsx tests/gallery.mjs && tsx tests/operations.mjs && tsx tests/services.mjs && tsx tests/atproto.mjs",
     "generate": "jazz-tools generate",
     "deploy": "npm run build && wrangler deploy",
     "pretest": "npm run generate"
   },
   "dependencies": {
+    "@atcute/identity": "^3.0.1",
+    "@atcute/identity-resolver": "^3.0.1",
+    "@atcute/lexicons": "^3.0.1",
+    "@atcute/oauth-browser-client": "^7.0.0",
     "@react-three/fiber": "^9.7.0",
     "jazz-tools": "2.0.0-beta.10",
     "react": "^19.2.4",

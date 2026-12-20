@@ -1,0 +1,24 @@
+{
+  "lexicon": 1,
+  "id": "hu.innes.railwright.layout",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "A public, playable Railwright snapshot.",
+      "record": {
+        "type": "object",
+        "required": ["name", "scene", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 480 },
+          "scene": {
+            "type": "string",
+            "maxLength": 950000,
+            "description": "Railwright gallery JSON with track, scenery, terrain and optional timetables. Stop references are piece array indices encoded as strings."
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

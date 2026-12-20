@@ -2,7 +2,7 @@ import { DriverCab } from "./DriverCab.js";
 import type { Driver } from "./driver.js";
 import { serviceDriver, type Weather } from "./service-drive.js";
 import { ServiceMenu } from "./ServiceMenu.js";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useAll, useDb } from "jazz-tools/react";
 import { app, type Layout } from "../railway.js";
 import { decodeScene, fork, publish, type Scene } from "./gallery.js";
@@ -10,6 +10,9 @@ import { TrackCanvas } from "./TrackCanvas.js";
 import { placeTrain, type TrainPlacement } from "./track-model.js";
 import { PlanTrainControls } from "./PlanTrainControls.js";
 import "./gallery.css";
+
+const AtSharing = lazy(() => import("./AtSharing.js").then(m => ({default:m.AtSharing})));
+const AtLayout = lazy(() => import("./AtSharing.js").then(m => ({default:m.AtLayout})));
 
 type Props = {
   layout?: Layout;
@@ -35,6 +38,8 @@ export function GalleryPage({
   materials,
 }: Props) {
   const db = useDb();
+  const failed = editionId === "signin-error";
+  if (failed) editionId = undefined;
   const id = editionId && uuid.test(editionId) ? editionId : undefined;
   const list = useAll(
     !editionId ? app.gallery.orderBy("published_at", "desc").limit(24) : undefined,
@@ -88,6 +93,9 @@ export function GalleryPage({
           <>
             <h1>Railway gallery</h1>
             <p>Take a train for a spin or fork a railway to make it your own.</p>
+            <Suspense fallback={<p>Opening account…</p>}>
+              <AtSharing failed={failed} name={ready && canPublish ? layout.name : undefined} scene={scene} />
+            </Suspense>
             {canPublish && (layout.public || scene.pieces.length > 0) && (
               <section className="publish-panel">
                 <div>
@@ -164,6 +172,21 @@ export function GalleryPage({
               </section>
             )}
           </>
+        ) : editionId.startsWith("at/") ? (
+          <Suspense fallback={<p>Opening snapshot…</p>}>
+            <AtLayout path={editionId} scenery={scenery} materials={materials}>
+              {({ name, scene, uri }) => <>
+                <div className="gallery-heading">
+                  <div><h1>{name}</h1><small>{uri}</small></div>
+                  <button disabled={!ownerId || busy} onClick={() => run(async () => {
+                    onFork(await fork(db, ownerId!, undefined, name, scene));
+                    window.location.hash = "planner";
+                  })}>Fork layout</button>
+                </div>
+                <GuestRailway scene={scene} scope={uri} />
+              </>}
+            </AtLayout>
+          </Suspense>
         ) : !id || card.error || edition.error ? (
           <p role="alert">This railway is unavailable.</p>
         ) : !card.data || !edition.data ? (

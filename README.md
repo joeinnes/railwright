@@ -70,6 +70,16 @@ Undo and redo require a connection. Railwright checks the affected records and a
 
 Ordinary manual edits work offline. While undo or redo is waiting for confirmation, manual edits are paused. Any new clicks during that wait are refused and won’t run later. If the connection drops after submission, reconnect and wait for the outcome before editing again.
 
+## AT Protocol sign-in and sharing
+
+Open **Gallery**, enter your full handle and choose **Sign in with AT Protocol**. Bluesky’s public API resolves the handle. Your provider handles authorization. Railwright requests permission to create and delete only [Railwright layout records](./lexicons/hu.innes.railwright.layout.json). The OAuth client manages the session in browser storage. Sign out on shared devices.
+
+Choose **Share publicly on AT Protocol** on a layout you own, then copy the playable link. Each share creates a new snapshot in your personal data server. Links use the account DID and record key so a handle change does not break them. Visitors can drive without signing in or fork a private copy. **Your public snapshots** lists your repository records and lets you remove them. Copies and cached records can outlive deletion.
+
+Snapshots include the name, tracks, scenery, terrain and services. Trains, edit invites and membership stay out of the record. The limit is 10,000 objects and 950,000 bytes of serialized record data. AT Protocol publication and the Jazz gallery are independent. Sign-in gives access to your published snapshots across devices. Private editing, invites and the existing gallery continue to use Jazz device accounts.
+
+For local OAuth use `http://127.0.0.1:5173/`. Production serves [client metadata](./public/oauth-client-metadata.json) from the root of railwright.innes.hu. For another host, change its URLs before building. Run `npx tsx tests/atproto.mjs` for the two-browser flow with simulated identity, OAuth and repository endpoints.
+
 ## Gallery
 
 Open **Gallery** or go to `#gallery` to browse the 24 most recently published or updated editions. To share a playable snapshot, select a layout you own and use **Publish layout**. The public page URL (`#gallery/<id>`) is safe to share. The separate **Share** invite grants editing access. Choose **Update edition** to publish later edits, or **Unpublish** to remove public access. Existing copies survive.
