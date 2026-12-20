@@ -229,7 +229,7 @@ export async function publish(db: Db, layout: Layout, scene: Scene) {
   await tx.commit().wait(globalWrite);
 }
 
-export async function fork(db: Db, actorId: string, source: string, name: string, scene: Scene) {
+export async function fork(db: Db, actorId: string, source: string | undefined, name: string, scene: Scene) {
   const services = scene.services;
   if (services !== undefined) checkServices(services, scene.pieces);
   const tx = db.beginTransaction();

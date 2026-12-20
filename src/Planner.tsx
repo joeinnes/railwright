@@ -635,7 +635,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
           scene={{ pieces, terrain, assets, services }}
           ready={sceneReady}
           onFork={selectLayout}
-          editionId={hash.split("/")[1]}
+          editionId={hash.slice("#gallery/".length)}
           scenery={LANDSCAPE_ASSET_KINDS}
           materials={TERRAIN_MATERIALS}
         />
@@ -1248,6 +1248,7 @@ export function Planner({ config }: { config?: LocalFirstDbConfigOverrides } = {
                   </button>
                 </div>
                 <small>Anyone with this link can join and edit this layout.</small>
+                <a href="#gallery">Sign in or share a playable copy with AT Protocol →</a>
               </div>
             </section>
           </aside>
